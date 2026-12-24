@@ -9,7 +9,7 @@
     "build": "node tools/build.mjs",
     "check": "tsc --noEmit -p . && tsc --noEmit -p client",
     "db:local": "wrangler d1 migrations apply DB --local",
-    "dev": "npm run build && npm run db:local && wrangler dev --port 8787",
+    "dev": "npm run build && npm run db:local && node --env-file=local.env node_modules/wrangler/bin/wrangler.js dev --port 8787",
     "seed": "node seed/seed.mjs",
     "prepare-episode": "node tools/prepare.mjs",
     "test": "npm run check && npm run test:unit && playwright test",
