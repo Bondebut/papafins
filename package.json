@@ -10,6 +10,7 @@
     "check": "tsc --noEmit -p . && tsc --noEmit -p client",
     "db:local": "wrangler d1 migrations apply DB --local",
     "dev": "npm run build && npm run db:local && node --env-file=local.env node_modules/wrangler/bin/wrangler.js dev --port 8787",
+    "dev:phone": "npm run build && npm run db:local && node tools/phone.mjs",
     "seed": "node seed/seed.mjs",
     "prepare-episode": "node tools/prepare.mjs",
     "test": "npm run check && npm run test:unit && playwright test",
