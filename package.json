@@ -12,8 +12,13 @@
     "dev": "npm run build && npm run db:local && wrangler dev --port 8787",
     "seed": "node seed/seed.mjs",
     "prepare-episode": "node tools/prepare.mjs",
-    "test": "playwright test",
-    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "test": "npm run check && npm run test:unit && playwright test",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "test:unit": "node --test 'tests/unit/*.test.mjs'",
+    "test:speed": "node tests/speed.mjs",
+    "test:load": "node tests/load.mjs",
+    "test:ops": "node tests/ops.mjs",
+    "backup": "node tools/backup.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anuphan": "^5.3.1",

@@ -50,7 +50,7 @@ async function video(f) {
     for (const [i, s] of lens.entries()) peak = Math.max(peak, (await stat(join(dir, `s${i}.m4s`))).size * 8 / s);
     renditions.push({ name, width: w, height: h, bandwidth: Math.round(peak + 140_000), codecs: `avc1.${codec},mp4a.40.2` });
   }
-  await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(Math.min(2.5, duration / 4)), '-i', f, '-frames:v', '1', '-vf', `scale=${Math.min(W, 720)}:-2`, '-q:v', '4', '-map_metadata', '-1', join(out, 'poster.jpg')]);
+  await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(duration / 4), '-i', f, '-frames:v', '1', '-vf', `scale=${Math.min(W, 720)}:-2`, '-q:v', '4', '-map_metadata', '-1', join(out, 'poster.jpg')]);
 }
 async function sound(lang, f) {
   const p = await probe(f), d = Number(p.format.duration); if (!p.streams.some(s => s.codec_type === 'audio')) stop(`${f} ไม่มีเสียง`);

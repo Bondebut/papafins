@@ -91,12 +91,16 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
     const d = sheet(t('report'), t('close'), f); d.addEventListener('close', () => { if (was && !ac.signal.aborted) play() });
   }
 
-  on(video, 'timeupdate', tick); on(video, 'waiting', () => stage.classList.add('wait')); on(video, 'loadeddata', () => { if (!want) stage.classList.remove('wait') });
+  on(video, 'timeupdate', tick); on(video, 'waiting', () => stage.classList.add('wait')); 
+  // การต่อแหล่งวิดีโอใหม่ยกเลิก play() ที่สั่งไว้ตอนแตะ จึงสั่งซ้ำเมื่อพร้อม
+  on(video, 'canplay', () => { if (want && video.paused && !failed) play(); else if (!want) stage.classList.remove('wait') });
   on(video, 'playing', () => { stage.classList.remove('wait'); poster.hidden = true; if (!counted) { counted = true; event('play', ep, lang) } });
   on(video, 'pause', () => { if (want && !video.ended && !video.seeking && video.readyState > 2 && document.hidden) pause() });
   on(video, 'ended', () => { event('complete', ep, lang); const n = at(1); if (n) { set('progress', { ...get('progress', {}), [s.slug]: { ep: n.n, t: 0, d: n.dur, at: Date.now() } }); go2(n) } else { want = false; ui(); const p = { ...get('progress', {}) }; delete p[s.slug]; set('progress', p); failed = true; stage.classList.remove('idle'); say(t('done'), undefined, ['again', () => { failed = false; say(); video.currentTime = 0; play() }], ['toList', () => go('/s/' + s.slug)]) } });
   on(document, 'visibilitychange', () => { if (document.hidden && want) pause() }); on(window, 'pagehide', () => keep());
-  const saver = setInterval(() => { if (want) keep() }, 3000);
+  // ภาพค้างทั้งที่มีข้อมูลพอ: เปิดตอนนี้ใหม่จากจุดเดิม
+  let lastT = -1, stuck = 0;
+  const saver = setInterval(() => { if (!want) { stuck = 0; return } keep(); const n = video.currentTime; stuck = n === lastT && !video.seeking && video.readyState > 2 ? stuck + 1 : 0; lastT = n; if (stuck >= 2) { stuck = 0; fatal() } }, 3000);
   on(seek, 'input', () => { dragging = true; tick(); wake() }); on(seek, 'change', () => { dragging = false; video.currentTime = +seek.value; tick(); keep() });
   on(tap, 'click', () => { if (moved) return; if (want && stage.classList.contains('idle')) wake(); else toggle() });
   on(stage, 'pointermove', e => { if (e.pointerType === 'mouse') wake() }); on(stage, 'focusin', wake);
