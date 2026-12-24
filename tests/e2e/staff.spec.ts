@@ -32,3 +32,7 @@ test('A2 A3 A4 A5 A6 งานทีมงานครบวงจร', async ({
   await btn('ลง ตอนที่ 1', E).click(); await expect.poll(async () => (await api('GET', '/overview')).series.find((s: any) => s.slug === slug).episodes.map((e: any) => e.id)[1]).toBe(id);
   const E2 = S.locator('[data-ep="2"]'); await btn('ถอนตอน', E2).click(); await page.locator('dialog').getByRole('button', { name: 'ถอนออก' }).click(); await expect(E2.locator('.st').first()).toHaveText('ยังไม่เผยแพร่'); await hidden(); expect((await request.get('/s/' + slug)).status()).toBe(404);
 });
+test('A2 V1 ตั้งเรื่องเด่นใหม่แล้วแทนเรื่องเดิม', async ({ request }) => {
+  const list = async () => (await api('GET', '/overview')).series.filter((s: any) => s.featured).map((s: any) => s.id), old = await list(); expect(old).toHaveLength(1); const { id } = await api('POST', '/series', { slug: 'feat-' + Date.now(), title_th: 'เด่น', title_en: 'Feat', featured: true });
+  try { expect(await list()).toEqual([id]) } finally { await api('PATCH', '/series/' + old[0], { featured: true }); expect((await request.delete('/admin/api/series/' + id)).ok()).toBe(true) } expect(await list()).toEqual(old);
+});

@@ -28,6 +28,8 @@ async function seriesFields(env: Env, b: Row) {
   }
   return f;
 }
+// หน้าแรกมีเรื่องเด่นได้เรื่องเดียว เรื่องที่ตั้งล่าสุดแทนเรื่องเดิม
+const onlyFeatured = (env: Env, id: number) => env.DB.prepare('UPDATE series SET featured=0 WHERE id<>? AND featured=1').bind(id).run();
 const update = (env: Env, table: 'series' | 'episodes', id: number, f: Row) => {
   const k = Object.keys(f); if (!k.length) throw new HttpError(400, 'ไม่มีข้อมูลให้แก้');
   return env.DB.prepare(`UPDATE ${table} SET ${k.map(x => x + '=?').join(',')} WHERE id=?`).bind(...Object.values(f), id).run() };
@@ -81,14 +83,14 @@ export async function adminApi(req: Request, env: Env, path: string, who: string
     const f = await seriesFields(env, { title_th: '', title_en: '', slug: '', ...await body(req) });
     if (await env.DB.prepare('SELECT 1 FROM series WHERE slug=?').bind(f.slug).first()) throw new HttpError(409, 'ลิงก์นี้มีเรื่องอื่นใช้แล้ว');
     const k = Object.keys(f), r = await env.DB.prepare(`INSERT INTO series (${k.join(',')},pos) VALUES (${k.map(() => '?').join(',')},(SELECT coalesce(max(pos),0)+1 FROM series)) RETURNING id`).bind(...Object.values(f)).first<Row>();
-    return json(r, 201);
+    if (f.featured) await onlyFeatured(env, r!.id); return json(r, 201);
   }
   if (is('POST', /^\/api\/series\/order$/)) { await order(env, 'series', 'pos', (await body(req)).ids); return json({ ok: true }) }
   if (is('PATCH', /^\/api\/series\/(\d+)$/)) {
     const id = +m![1]!, s = await need(env, 'series', id), f = await seriesFields(env, await body(req));
     if (f.slug && await env.DB.prepare('SELECT 1 FROM series WHERE slug=? AND id<>?').bind(f.slug, id).first()) throw new HttpError(409, 'ลิงก์นี้มีเรื่องอื่นใช้แล้ว');
     if (f.orig_lang && f.orig_lang !== s.orig_lang && await env.DB.prepare('SELECT 1 FROM episodes WHERE series_id=? AND live_version IS NOT NULL').bind(id).first()) throw new HttpError(409, 'ถอนทุกตอนก่อนเปลี่ยนภาษาต้นฉบับ');
-    await update(env, 'series', id, f); return json({ ok: true });
+    await update(env, 'series', id, f); if (f.featured) await onlyFeatured(env, id); return json({ ok: true });
   }
   if (is('PUT', /^\/api\/series\/(\d+)\/cover$/)) {
     const id = +m![1]!, s = await need(env, 'series', id), data = await req.arrayBuffer(), u = new Uint8Array(data);

@@ -15,7 +15,7 @@ const listen = (p: Page) => p.evaluate(async () => {
 });
 
 test('V1 หน้าแรก: เรื่องเด่น ดูต่อ มาใหม่ หมวดหมู่', async ({ page }) => {
-  await page.goto('/'); await expect(page.locator('.hero h1')).toHaveText('เรื่องทดสอบ'); for (const n of ['มาใหม่', 'หมวดหมู่']) await expect(page.getByRole('heading', { name: n })).toBeVisible();
+  await expect(async () => { await page.goto('/'); await expect(page.locator('.hero h1')).toHaveText('เรื่องทดสอบ', { timeout: 1000 }) }).toPass(); for (const n of ['มาใหม่', 'หมวดหมู่']) await expect(page.getByRole('heading', { name: n })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ดูต่อ' })).toHaveCount(0); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.locator('.chips').getByRole('link', { name: 'ตลก' }).click(); await expect(page.locator('.grid .card')).toHaveCount(1); await expect(page.locator('.grid .card')).toContainText('หัวเราะ');
 });
