@@ -69,8 +69,9 @@ npm run seed         # อีกหน้าต่าง ใส่ซีรี�
 | `npm run test:speed` | หน้าแรกและเวลาเริ่มวิดีโอบน 4G จำลอง |
 | `npm run test:load` | ผู้ชมจำลอง 200 คน |
 | `npm run test:ops` | กู้ฐานข้อมูลและแจ้งเตือน |
+| `npm run test:local` | เล่น สลับภาษา คำบรรยาย และเล่นต่อ ของทุกเรื่องที่เผยแพร่อยู่ ใช้บน Windows ได้ (ใช้ Edge) |
 
-สามคำสั่งหลังใช้ข้อมูลจาก `npm run seed` ข้อทดสอบเสียงบน Firefox และ WebKit ใช้ PulseAudio ชุดทดสอบเบราว์เซอร์และ `test:ops` จึงรันบน Linux
+`test:speed`, `test:load` และ `test:ops` ใช้ข้อมูลจาก `npm run seed` ข้อทดสอบเสียงบน Firefox และ WebKit ใช้ PulseAudio ชุดทดสอบเบราว์เซอร์และ `test:ops` จึงรันบน Linux
 
 ## สื่อตัวอย่าง
 
