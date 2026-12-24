@@ -20,7 +20,7 @@ npm run seed         # อีกหน้าต่าง ใส่ซีรี�
 ไม่ต้องมีบัญชี Cloudflare ไม่ต้องมีโดเมน ทุกอย่างอยู่ในเครื่องนี้
 
 1. ติดตั้งครั้งเดียว ใน PowerShell: `winget install OpenJS.NodeJS.LTS` และ `winget install Gyan.FFmpeg` แล้วเปิดหน้าต่างใหม่
-2. ดับเบิลคลิก `start-windows.cmd` ครั้งแรกจะติดตั้งส่วนประกอบเอง รอจนเห็น `Ready on http://localhost:8787`
+2. ดับเบิลคลิก `start-windows.cmd` ครั้งแรกจะติดตั้งส่วนประกอบเอง และถามยืนยันสร้างฐานข้อมูลในเครื่อง (Y/n) ให้กด Enter รอจนเห็น `Ready on http://localhost:8787`
 3. เปิด http://localhost:8787 หน้าทีมงานอยู่ที่ http://localhost:8787/admin
 4. อยากได้ซีรีย์ตัวอย่าง ให้เปิดอีกหน้าต่างในโฟลเดอร์นี้แล้วสั่ง `node seed/seed.mjs` ครั้งเดียว
 
