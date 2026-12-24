@@ -20,5 +20,5 @@ export type Bi = { th: string; en: string };
 const wanted = new URLSearchParams(location.search).get('hl');
 export let ui: 'th' | 'en' = wanted === 'en' || wanted === 'th' ? wanted : get('ui', navigator.language.startsWith('en') ? 'en' : 'th');
 export const setUi = (l: 'th' | 'en') => { ui = l; set('ui', l); document.documentElement.lang = l };
-export const t = (k: Key, v: Record<string, string | number> = {}) => D[k][ui === 'th' ? 0 : 1].replace(/\{(\w)\}/g, (_, x) => String(v[x] ?? ''));
+export const t = (k: Key, v: Record<string, string | number> = {}) => D[k][ui === 'th' ? 0 : 1].replace(/\{(\w)\}/g, (_, x) => String(v[x] ?? '')).replace(/^1 episodes$/, '1 episode');
 export const bi = (x: Bi) => x[ui] || x.th || x.en;
