@@ -1,6 +1,7 @@
 import { h, icon, mmss } from './dom';
 import { bi, t, ui } from './i18n';
 import { get, set } from './store';
+import { loadCues } from './hls-player';
 import type { Ep, Series } from './types';
 
 // เสียงที่เลือกไว้ ถ้าตอนนั้นไม่มีให้ใช้ต้นฉบับ
@@ -15,10 +16,17 @@ export function choice(label: string, items: { id: string; label: string; note?:
   g.append(...btns); paint(); return Object.assign(g, { paint });
 }
 export const audioItems = (s: Series, codes: string[], name: (c: string) => string) => [...new Set(codes)].sort((a, b) => Number(b === s.orig) - Number(a === s.orig)).map(id => ({ id, label: name(id), note: id === s.orig ? t('orig') : undefined }));
-export const voices = (s: Series, name: (c: string) => string, then: () => void = () => {}) => {
-  const all = audioItems(s, s.list.flatMap(e => e.audio), name), has = all.map(x => x.id);
-  return all.length > 1 ? h('div', { class: 'voice' }, h('span', { class: 'soft' }, t('listen')), choice(t('listen'), all, () => { const w = get('audio', s.orig); return has.includes(w) ? w : s.orig }, id => { set('audio', id); then() })) : null;
-};
+// การ์ดเดียวรวมประโยคแรกของเรื่อง ภาษาเสียง และปุ่มดู: แตะภาษาแล้วประโยคเปลี่ยนตาม จึงเห็นผลก่อนกดดู
+export function start(s: Series, name: (c: string) => string, ...acts: Node[]) {
+  const all = audioItems(s, s.list.flatMap(e => e.audio), name), first = s.list[0]!, line = h('p', { class: 'line' });
+  const cur = () => { const w = get('audio', s.orig); return all.some(x => x.id === w) ? w : s.orig };
+  const say = async () => {
+    const l = cur(), c = first.subs.includes(l) ? (await loadCues(`${first.base}/s-${l}.vtt`).catch(() => []))[0] : undefined;
+    if (l === cur()) { line.hidden = !c; line.lang = l; line.textContent = c ? `“${c.t.replace(/\s*\n\s*/g, ' ')}”` : '' }
+  };
+  void say();
+  return h('div', { class: 'start' }, line, all.length > 1 && h('div', { class: 'voice' }, h('span', { class: 'soft' }, t('listen')), choice(t('listen'), all, cur, id => { set('audio', id); void say() })), h('div', { class: 'acts' }, acts));
+}
 export function tiles(s: Series, { cur, open, row }: { cur?: number; open?: (e: Ep) => void; row?: string } = {}) {
   const p = get('progress', {})[s.slug];
   return h('ol', { class: row ? 'tiles row' : 'tiles' }, s.list.map(e => h('li', null, h('a', { href: `/w/${s.slug}/${e.n}`, 'aria-current': e.n === cur ? 'true' : null, onclick: open && ((ev: Event) => { ev.preventDefault(); open(e) }) },

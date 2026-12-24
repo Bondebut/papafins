@@ -4,7 +4,7 @@ import { get, set } from './store';
 import { legal } from './legal';
 import type { Card, Catalog, Lang, Series } from './types';
 import { openPlayer } from './player';
-import { tiles, voices } from './parts';
+import { start, tiles } from './parts';
 
 const boot = JSON.parse(document.getElementById('data')!.textContent!) as { site: string; catalog?: Catalog; lead?: Series; series?: Series; notFound?: boolean };
 const root = document.getElementById('app')!;
@@ -50,7 +50,8 @@ function home(c: Catalog, full?: Series | null) {
   const cont = Object.entries(prog).sort((a, b) => b[1].at - a[1].at).flatMap(([slug, p]) => { const s = c.series.find(x => x.slug === slug); return s ? [link(`/w/${slug}/${p.ep}`, { class: 'card' }, h('img', { src: s.cover, alt: '', width: 240, height: 360 }), h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } })), h('b', null, bi(s.title)), h('small', null, t('ep', { n: p.ep })))] : [] });
   // หมวดที่มีไม่ถึงสามเรื่องแสดงเป็นปุ่มอย่างเดียว ไม่งั้นปกเดิมจะซ้ำทั้งหน้า
   const p = prog[top.slug], genres = c.genres.map(g => [g, c.series.filter(s => s.genres.includes(g.slug))] as const).filter(([, l]) => l.length);
-  shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', { class: 'meta' }, badge(top), top.genres.map(x => h('span', null, c.genres.find(g => g.slug === x)?.[ui]))), h('p', { class: 'hook' }, bi(top.synopsis)), full && voices(full, l => langName(l)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? top.nums[0]}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('startEp', { n: top.nums[0]! })), saveBtn(top.slug)))),
+  const acts = [link(`/w/${top.slug}/${p?.ep ?? top.nums[0]}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('startEp', { n: top.nums[0]! })), saveBtn(top.slug)];
+  shell('/', h('section', { class: 'hero' }, h('div', { class: 'pic', style: { backgroundImage: `url(${top.cover})` } }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 })), h('div', { class: 'text' }, h('h1', null, bi(top.title)), h('p', { class: 'meta' }, badge(top), top.genres.map(x => h('span', null, c.genres.find(g => g.slug === x)?.[ui]))), h('p', { class: 'hook' }, bi(top.synopsis)), full ? start(full, l => langName(l), ...acts) : h('div', { class: 'acts' }, acts))),
     full && h('section', { class: 'strip' }, h('h2', null, t('allEps'), link('/s/' + top.slug, {}, t('details'))), tiles(full, { row: t('allEps') })),
     row(t('cont'), cont.filter(() => c.series.length > 1)), row(t('isNew'), c.series.filter(s => s !== top).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map(s => card(s))),
     c.series.length > 1 && genres.length > 0 && h('section', null, h('h2', null, t('genres')), h('div', { class: 'chips pad' }, genres.map(([g]) => link('/search?g=' + g.slug, {}, g[ui])))),
@@ -82,7 +83,7 @@ function series(s: Series, c?: Catalog) {
   shell('', h('article', { class: 'series' }, h('div', { class: 'haze', style: { backgroundImage: `url(${s.cover})` } }), h('img', { src: s.cover, alt: '', width: 720, height: 1080, fetchpriority: 'high' }), h('div', { class: 'head' }, h('h1', null, bi(s.title)),
     h('p', { class: 'meta' }, badge(s), s.genres.map(genre).filter(Boolean).map(x => h('span', null, x!)))), h('div', { class: 'body' }, h('p', null, bi(s.synopsis)),
     bi(s.warning) && h('p', { class: 'warn' }, h('b', null, t('warning')), ' ', bi(s.warning)),
-    voices(s, l => langName(l, c?.languages)), h('div', { class: 'acts' }, link(`/w/${s.slug}/${p && s.list.some(e => e.n === p.ep) ? p.ep : s.list[0]!.n}`, { class: 'btn' }, icon('play', 20), p && s.list.some(e => e.n === p.ep) ? t('contEp', { n: p.ep }) : t('startEp', { n: s.list[0]!.n })), saveBtn(s.slug)),
+    start(s, l => langName(l, c?.languages), link(`/w/${s.slug}/${p && s.list.some(e => e.n === p.ep) ? p.ep : s.list[0]!.n}`, { class: 'btn' }, icon('play', 20), p && s.list.some(e => e.n === p.ep) ? t('contEp', { n: p.ep }) : t('startEp', { n: s.list[0]!.n })), saveBtn(s.slug)),
     h('dl', null, all('subs') && h('div', null, h('dt', null, t('subs')), h('dd', null, all('subs')))),
     h('h2', null, t('eps', { n: s.list.length })), tiles(s))));
 }

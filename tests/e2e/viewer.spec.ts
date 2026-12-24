@@ -61,7 +61,7 @@ test('V6 คำบรรยายเปิดเองเมื่อเสี�
   await pick(page, 'subs', ''); await watch(page, 2); await expect(c).toBeHidden();
 });
 test('V5 เลือกเสียงจากหน้าแรกก่อนกดดู', async ({ page }) => {
-  await page.goto('/'); const v = page.locator('.hero .choice'); await expect(v.locator('[aria-checked=true]')).toContainText('อังกฤษ'); await v.locator('[data-id=th]').click(); await expect(v.locator('[data-id=th]')).toHaveAttribute('aria-checked', 'true');
+  await page.goto('/'); const v = page.locator('.hero .choice'), line = page.locator('.hero .line'); await expect(v.locator('[aria-checked=true]')).toContainText('อังกฤษ'); await expect(line).toHaveText('“Hello there”'); await v.locator('[data-id=th]').click(); await expect(v.locator('[data-id=th]')).toHaveAttribute('aria-checked', 'true'); await expect(line).toHaveText('“สวัสดีครับ”'); await expect(line).toHaveAttribute('lang', 'th');
   await expect(page.locator('.strip li')).toHaveCount(3); await page.locator('.strip a[href="/w/tone/2"]').click(); await expect(page.locator('.player')).toHaveAttribute('data-ep', '2'); await expect(page.locator('#b-lang')).toHaveText('ไทย'); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
 });
 test('V4 เลือกตอนโดยไม่ออกจากวิดีโอ และบอกตอนถัดไปเมื่อใกล้จบ', async ({ page }) => {
