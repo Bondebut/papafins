@@ -1,0 +1,103 @@
+import { h, icon, mmss, type Icon } from './dom';
+import { type Key, bi, setUi, t, ui } from './i18n';
+import { get, set } from './store';
+import { legal } from './legal';
+import type { Card, Catalog, Lang, Series } from './types';
+import { openPlayer } from './player';
+
+const boot = JSON.parse(document.getElementById('data')!.textContent!) as { site: string; catalog?: Catalog; series?: Series; notFound?: boolean };
+const root = document.getElementById('app')!;
+let catalog = boot.catalog, stop: (() => void) | undefined, job = 0;
+const detail = new Map<string, Series>(); if (boot.series) detail.set(boot.series.slug, boot.series);
+document.documentElement.lang = ui;
+
+const getJson = async <T>(u: string): Promise<T | null> => { const r = await fetch(u); if (r.status === 404) return null; if (!r.ok) throw Error(String(r.status)); return r.json() };
+const loadCatalog = async () => catalog ??= (await getJson<Catalog>('/api/catalog'))!;
+export const go = (u: string, replace = false) => { if (replace) history.replaceState({ in: history.state?.in }, '', u); else history.pushState({ in: true }, '', u); void render() };
+export const back = (fallback: string) => history.state?.in ? history.back() : go(fallback, true);
+const link = (href: string, props: Record<string, unknown>, ...kids: Parameters<typeof h>[2][]) => h('a', { href, ...props }, ...kids);
+addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.origin !== location.origin) return; e.preventDefault(); go(a.pathname + a.search) });
+addEventListener('popstate', () => void render());
+
+export const langName = (c: string, L?: Lang[]) => { const l = (L ?? catalog?.languages)?.find(x => x.code === c); if (l) return l[ui]; try { return new Intl.DisplayNames([ui], { type: 'language' }).of(c) ?? c } catch { return c } };
+export function toast(msg: string) { document.querySelector('.toast')?.remove(); const d = h('div', { class: 'toast', role: 'status' }, msg); (document.querySelector('.player') ?? document.body).append(d); setTimeout(() => d.remove(), 5000) }
+export const isSaved = (s: string) => get('saved', []).includes(s);
+export const toggleSave = (s: string) => { const l = get('saved', []); set('saved', l.includes(s) ? l.filter(x => x !== s) : [s, ...l]) };
+
+let installer: (Event & { prompt(): Promise<unknown> }) | undefined;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e as typeof installer; document.querySelector('.install')?.removeAttribute('hidden') });
+const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
+const ios = /iPhone|iPad/.test(navigator.userAgent);
+
+function shell(active: string, ...kids: Parameters<typeof h>[2][]) {
+  const nav = (href: string, i: Icon, k: Key) => link(href, { 'aria-current': active === href ? 'page' : null }, icon(i, 26), h('span', null, t(k)));
+  root.replaceChildren(h('header', { class: 'bar' }, link('/', { class: 'logo' }, h('img', { src: '/logo.svg', alt: '', width: 30, height: 30 }), boot.site),
+    h('nav', { 'aria-label': ui === 'th' ? 'เมนูหลัก' : 'Main' }, nav('/', 'home', 'home'), nav('/search', 'search', 'search'), nav('/saved', active === '/saved' ? 'saved' : 'save', 'saved')),
+    h('button', { class: 'lang', lang: ui === 'th' ? 'en' : 'th', onclick: () => { setUi(ui === 'th' ? 'en' : 'th'); void render() } }, t('switchTo'))),
+    h('main', null, ...kids),
+    h('footer', null, h('button', { class: 'install', hidden: standalone || !(installer || ios), onclick: () => installer ? void installer.prompt() : toast(t('installIos')) }, t('install')), link('/terms', {}, t('terms')), link('/privacy', {}, t('privacy'))));
+}
+const badge = (s: Card) => h('span', { class: 'tag' }, t(s.ai ? 'ai' : 'notAi'));
+const card = (s: Card, eager = false) => link('/s/' + s.slug, { class: 'card' }, h('img', { src: s.cover, alt: '', width: 240, height: 360, loading: eager ? 'eager' : 'lazy' }), h('b', null, bi(s.title)), h('small', null, t('eps', { n: s.episodes })));
+const row = (title: string, items: Node[]) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row', tabindex: 0, role: 'group', 'aria-label': title }, items)) : null;
+const blank = (title: string, tip: string, ...act: Node[]) => h('div', { class: 'blank' }, h('h1', null, title), h('p', null, tip), ...act);
+
+function home(c: Catalog) {
+  if (!c.series.length) return shell('/', blank(boot.site, t('empty')));
+  const top = c.series.find(s => s.featured) ?? c.series[0]!, prog = get('progress', {});
+  const cont = Object.entries(prog).sort((a, b) => b[1].at - a[1].at).flatMap(([slug, p]) => { const s = c.series.find(x => x.slug === slug); return s ? [link(`/w/${slug}/${p.ep}`, { class: 'card' }, h('img', { src: s.cover, alt: '', width: 240, height: 360 }), h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } })), h('b', null, bi(s.title)), h('small', null, t('ep', { n: p.ep })))] : [] });
+  const p = prog[top.slug];
+  shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', null, bi(top.synopsis)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? 1}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('watch')), link('/s/' + top.slug, { class: 'btn alt' }, t('eps', { n: top.episodes }))), badge(top))),
+    row(t('cont'), cont), row(t('isNew'), [...c.series].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map(s => card(s))),
+    c.genres.map(g => row(g[ui], c.series.filter(s => s.genres.includes(g.slug)).map(s => card(s)))));
+}
+function search(c: Catalog) {
+  const P = new URLSearchParams(location.search); let q = P.get('q') ?? '', g = P.get('g') ?? '';
+  const out = h('div', { 'aria-live': 'polite' }), chips = h('div', { class: 'chips' });
+  const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const draw = () => {
+    const words = norm(q).split(' ').filter(Boolean);
+    const hit = c.series.filter(s => (!g || s.genres.includes(g)) && words.every(w => norm([s.title.th, s.title.en, ...c.genres.filter(x => s.genres.includes(x.slug)).flatMap(x => [x.th, x.en])].join(' ')).includes(w)));
+    out.replaceChildren(hit.length ? h('div', { class: 'grid' }, hit.map(s => card(s))) : h('div', { class: 'blank' }, h('h2', null, t('none', { q: q || c.genres.find(x => x.slug === g)?.[ui] || '' })), h('p', null, t('noneTip'))));
+    chips.replaceChildren(...[{ slug: '', th: t('allGenres'), en: t('allGenres') }, ...c.genres.filter(x => c.series.some(s => s.genres.includes(x.slug)))].map(x => h('button', { 'aria-pressed': String(g === x.slug), onclick: () => { g = x.slug; draw(); (chips.querySelector('[aria-pressed=true]') as HTMLElement)?.focus() } }, x[ui])));
+    const u = new URLSearchParams(); if (q) u.set('q', q); if (g) u.set('g', g); history.replaceState(history.state, '', '/search' + (u.size ? '?' + u : ''));
+  };
+  shell('/search', h('div', { class: 'page' }, h('h1', null, t('search')), h('div', { class: 'field' }, icon('search', 22), h('input', { type: 'search', id: 'q', value: q, placeholder: t('searchHint'), 'aria-label': t('searchHint'), autocomplete: 'off', oninput: (e: Event) => { q = (e.target as HTMLInputElement).value; draw() } })), chips, out)); draw();
+}
+function saved(c: Catalog) {
+  const l = get('saved', []).flatMap(x => c.series.find(s => s.slug === x) ?? []);
+  shell('/saved', l.length ? h('div', { class: 'page' }, h('h1', null, t('saved')), h('div', { class: 'grid' }, l.map(s => card(s)))) : blank(t('savedEmpty'), t('savedTip'), link('/', { class: 'btn' }, t('browse'))));
+}
+function series(s: Series, c?: Catalog) {
+  const p = get('progress', {})[s.slug], genre = (x: string) => c?.genres.find(g => g.slug === x)?.[ui];
+  const sv = h('button', { class: 'btn alt', onclick: () => { toggleSave(s.slug); paint() } }), paint = () => { const on = isSaved(s.slug); sv.replaceChildren(icon(on ? 'saved' : 'save', 20), t(on ? 'unsave' : 'save')); sv.setAttribute('aria-pressed', String(on)) }; paint();
+  const all = (k: 'audio' | 'subs') => [...new Set(s.list.flatMap(e => e[k]))].map(l => langName(l, c?.languages)).join(', ');
+  shell('', h('article', { class: 'series' }, h('img', { src: s.cover, alt: '', width: 720, height: 1080, fetchpriority: 'high' }), h('div', null, h('h1', null, bi(s.title)),
+    h('p', { class: 'meta' }, badge(s), s.genres.map(genre).filter(Boolean).map(x => h('span', null, x!))), h('p', null, bi(s.synopsis)),
+    bi(s.warning) && h('p', { class: 'warn' }, h('b', null, t('warning')), ' ', bi(s.warning)),
+    h('div', { class: 'acts' }, link(`/w/${s.slug}/${p && s.list.some(e => e.n === p.ep) ? p.ep : s.list[0]!.n}`, { class: 'btn' }, icon('play', 20), p && s.list.some(e => e.n === p.ep) ? t('contEp', { n: p.ep }) : t('startEp', { n: s.list[0]!.n })), sv),
+    h('dl', null, h('div', null, h('dt', null, t('audio')), h('dd', null, all('audio'))), all('subs') && h('div', null, h('dt', null, t('subs')), h('dd', null, all('subs')))),
+    h('h2', null, t('eps', { n: s.list.length })), h('ol', { class: 'eps' }, s.list.map(e => h('li', null, link(`/w/${s.slug}/${e.n}`, {}, h('img', { src: e.base + '/poster.jpg', alt: '', width: 68, height: 90, loading: 'lazy' }), h('span', null, h('b', null, t('ep', { n: e.n }), ' ', bi(e.title)), h('small', null, t('audioIn', { l: e.audio.map(x => langName(x, c?.languages)).join(', ') })), p?.ep === e.n && h('span', { class: 'prog' }, h('i', { style: { width: p.t / p.d * 100 + '%' } }))), h('small', null, mmss(e.dur)))))))));
+}
+async function render() {
+  const my = ++job, path = location.pathname; stop?.(); stop = undefined;
+  const title = (x?: string) => document.title = x ? `${x} | ${boot.site}` : boot.site;
+  document.body.classList.toggle('watching', path.startsWith('/w/'));
+  try {
+    const m = path.match(/^\/(s|w)\/([a-z0-9-]+)(?:\/(\d+))?$/);
+    if (m) {
+      let s: Series | null | undefined = detail.get(m[2]!);
+      if (!s) { s = await getJson<Series>('/api/series/' + m[2]); if (my !== job) return; if (s) detail.set(s.slug, s) }
+      const e = m[3] ? s?.list.find(x => x.n === +m[3]!) : undefined;
+      if (s && m[1] === 's') { title(bi(s.title)); series(s, catalog); scrollTo(0, 0); if (!catalog) { await loadCatalog(); if (my === job) series(s, catalog) } return }
+      if (s && e) { root.replaceChildren(); stop = openPlayer(root, s, e, title); return }
+    } else if (path === '/' || path === '/search' || path === '/saved') {
+      const c = await loadCatalog(); if (my !== job) return;
+      title(path === '/' ? undefined : t(path === '/search' ? 'search' : 'saved')); (path === '/' ? home : path === '/search' ? search : saved)(c); scrollTo(0, 0);
+      if (path === '/search' && matchMedia('(hover:hover)').matches) document.getElementById('q')?.focus(); return;
+    } else if (path === '/terms' || path === '/privacy') { title(t(path === '/terms' ? 'terms' : 'privacy')); shell('', legal(path === '/terms' ? 'terms' : 'privacy')); scrollTo(0, 0); return }
+    title(t('notFound')); shell('', blank(t('notFound'), t('notFoundTip'), link('/', { class: 'btn' }, t('home'))));
+  } catch { if (my === job) shell('', blank(t('offline'), t('loadTip'), h('button', { class: 'btn', onclick: () => void render() }, t('retry')))) }
+}
+void render();
+if ('serviceWorker' in navigator) addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));

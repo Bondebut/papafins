@@ -1,0 +1,102 @@
+import { h, mmss, sheet } from './dom';
+import { type Cue, HlsPlayer, loadCues } from './hls-player';
+interface Track { kind: 'audio' | 'subs'; lang: string; status: 'review' | 'ready' | 'published'; tool: string; reviewer: string }
+interface Ver { version: number; duration: number; ai_tool: string; renditions: { width: number }[]; tracks: Track[] }
+interface Ep { id: number; number: number; title_th: string; title_en: string; live_version: number | null; draft_version: number | null; versions: Ver[] }
+interface Ser { id: number; slug: string; title_th: string; title_en: string; synopsis_th: string; synopsis_en: string; warning_th: string; warning_en: string; genres: string[]; cover: string | null; orig_lang: string; ai_made: number; featured: number; published_at: string | null; episodes: Ep[] }
+interface Data { who: string; series: Ser[]; genres: { slug: string; name_th: string }[]; languages: { code: string; name_th: string; native: string }[] }
+const site = JSON.parse(document.getElementById('data')!.textContent!).site as string, root = document.getElementById('app')!;
+let D: Data, tab = ['series', 'stats', 'reports', 'langs'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'series';
+async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const blob = body instanceof Blob;
+  const r = await fetch('/admin/api' + path, { method, headers: body && !blob ? { 'content-type': 'application/json' } : {}, body: blob ? body : body ? JSON.stringify(body) : undefined, redirect: 'manual' });
+  if (r.type === 'opaqueredirect') throw Error('หมดเวลาเข้าสู่ระบบ โหลดหน้านี้ใหม่');
+  const j = await r.json().catch(() => ({ error: 'ระบบขัดข้อง ลองใหม่อีกครั้ง' })); if (!r.ok) throw Error(j.error); return j;
+}
+function toast(m: string) { document.querySelector('.toast')?.remove(); const d = h('div', { class: 'toast', role: 'status' }, m); (document.querySelector('dialog[open]') ?? document.body).append(d); setTimeout(() => d.remove(), 6000) }
+const act = (f: () => Promise<unknown>, ok?: string) => async (e?: Event) => { const b = e?.currentTarget as HTMLButtonElement | undefined; if (b) b.disabled = true; try { await f(); await load(); if (ok) toast(ok) } catch (x) { toast((x as Error).message); if (b) b.disabled = false } };
+const lang = (c: string) => D.languages.find(l => l.code === c)?.name_th ?? c;
+const b = (t: string, f: (e: Event) => void, cls = 'btn alt sm', p = {}) => h('button', { class: cls, onclick: f, ...p }, t);
+const ST = { review: ['รอตรวจ', 'review'], ready: ['พร้อม', 'ready'], published: ['เผยแพร่แล้ว', 'live'] } as const, st = (s: keyof typeof ST) => h('span', { class: 'st ' + ST[s][1] }, ST[s][0]);
+function ask(title: string, text: string, yes: string, f: () => Promise<unknown>, ok: string) { const d = sheet(title, 'ปิดหน้าต่าง', h('p', null, text), h('div', { class: 'bts' }, b(yes, e => { void act(f, ok)(e).then(() => d.close()) }, 'btn'), b('ยกเลิก', () => d.close()))) }
+const move = <T extends { id: number }>(l: T[], i: number, d: number) => { const ids = l.map(x => x.id), [x] = ids.splice(i, 1); ids.splice(i + d, 0, x!); return ids };
+
+async function load() { D = await api('GET', '/overview'); await draw() }
+async function draw() {
+  const tabs: [string, string][] = [['series', 'ซีรีย์'], ['stats', 'สถิติ'], ['reports', 'เรื่องที่แจ้ง'], ['langs', 'ภาษา']], focus = document.activeElement?.getAttribute('data-k'), y = scrollY;
+  const box = h('section', { role: 'tabpanel', 'aria-label': tabs.find(x => x[0] === tab)![1] });
+  root.replaceChildren(h('main', { class: 'adm' }, h('header', null, h('a', { class: 'logo', href: '/' }, h('img', { src: '/logo.svg', alt: '', width: 30, height: 30 }), site), h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, n]) => h('button', { role: 'tab', 'aria-selected': String(tab === k), 'data-k': 'tab-' + k, onclick: () => { tab = k; history.replaceState(null, '', '#' + k); void draw() } }, n))), h('small', null, D.who)), box));
+  try { box.append(...await ({ series: seriesTab, stats: statsTab, reports: reportsTab, langs: langsTab } as Record<string, () => Node[] | Promise<Node[]>>)[tab]!()) } catch (e) { box.append(h('p', { class: 'err' }, (e as Error).message)) }
+  if (focus) (root.querySelector(`[data-k="${focus}"]`) as HTMLElement)?.focus(); scrollTo(0, y);
+}
+function seriesTab(): Node[] {
+  return [h('div', { class: 'head' }, h('h1', null, 'ซีรีย์'), b('เพิ่มซีรีย์', () => editSeries(), 'btn')), ...(D.series.length ? D.series.map((s, i) => h('article', { class: 'ser', 'data-slug': s.slug }, h('div', null, s.cover ? h('img', { src: '/admin/img/' + s.cover, alt: '' }) : h('div', { class: 'nopic' }, 'ไม่มีปก'),
+    h('div', null, h('div', { class: 'head' }, h('h2', null, s.title_th), h('span', { class: 'st ' + (s.published_at ? 'live' : 'review') }, s.published_at ? 'เผยแพร่แล้ว' : 'ยังไม่เผยแพร่')), h('small', null, `${s.title_en} · /s/${s.slug} · ต้นฉบับ${lang(s.orig_lang)}${s.featured ? ' · เรื่องเด่น' : ''}`),
+      h('div', { class: 'bts' }, s.published_at ? b('ถอนทั้งเรื่อง', () => ask('ถอนทั้งเรื่อง', `ผู้ชมจะไม่เห็น “${s.title_th}” ทันที เผยแพร่ใหม่ได้ภายหลัง`, 'ถอนออก', () => api('POST', `/series/${s.id}/publish`, { on: false }), 'ถอนแล้ว')) : b('เผยแพร่เรื่อง', act(() => api('POST', `/series/${s.id}/publish`, { on: true }), 'เผยแพร่แล้ว'), 'btn sm'),
+        b('แก้ข้อมูล', () => editSeries(s)), b('ภาพปก', () => pickCover(s)), b('เพิ่มตอน', act(() => api('POST', `/series/${s.id}/episodes`, {}))),
+        b('เลื่อนขึ้น', act(() => api('POST', '/series/order', { ids: move(D.series, i, -1) })), undefined, { disabled: !i, 'aria-label': `เลื่อน ${s.title_th} ขึ้น`, 'data-k': 'up' + s.id }), b('เลื่อนลง', act(() => api('POST', '/series/order', { ids: move(D.series, i, 1) })), undefined, { disabled: i === D.series.length - 1, 'aria-label': `เลื่อน ${s.title_th} ลง`, 'data-k': 'dn' + s.id })))),
+    h('ol', { class: 'epi' }, s.episodes.map((e, j) => episode(s, e, j))))) : [h('p', { class: 'soft' }, 'ยังไม่มีซีรีย์ กดเพิ่มซีรีย์เพื่อเริ่ม')])];
+}
+function episode(s: Ser, e: Ep, j: number) {
+  const v = e.versions.find(x => x.version === e.draft_version), fresh = !!v && e.live_version !== v.version;
+  const cmd = `npm run prepare-episode -- --series ${s.slug} --episode ${e.number} --video ไฟล์.mp4 --audio ${s.orig_lang}=เสียง.wav`;
+  return h('li', { 'data-ep': e.number }, h('div', { class: 'head' }, h('div', null, h('b', null, `ตอนที่ ${e.number} ${e.title_th}`), h('br'), h('small', null, v ? `${mmss(v.duration)} นาที · ${v.renditions.map(r => r.width + 'p').join(' ')} · ชุดที่ ${v.version}${v.ai_tool ? ' · ' + v.ai_tool : ''}` : 'ยังไม่มีไฟล์')), h('span', { class: 'st ' + (e.live_version ? 'live' : 'review') }, e.live_version ? fresh ? `เผยแพร่ชุดที่ ${e.live_version} มีชุดใหม่รอ` : 'เผยแพร่แล้ว' : 'ยังไม่เผยแพร่')),
+    v ? h('div', { class: 'trk' }, v.tracks.map(t => { const set = (status: string, ok: string) => act(() => api('PATCH', `/episodes/${e.id}/tracks`, { version: v.version, kind: t.kind, lang: t.lang, status }), ok), orig = t.kind === 'audio' && t.lang === s.orig_lang;
+      return h('div', { 'data-track': `${t.kind}-${t.lang}` }, h('b', null, `${t.kind === 'audio' ? 'เสียง' : 'คำบรรยาย'}${lang(t.lang)}${orig ? ' (ต้นฉบับ)' : ''}`), st(t.status), h('small', null, [t.tool, t.reviewer && 'ตรวจโดย ' + t.reviewer].filter(Boolean).join(' · ')),
+        h('div', { class: 'bts' }, t.status === 'review' && b('ผ่านการตรวจ', set('ready', 'บันทึกแล้ว')), t.status === 'ready' && [e.live_version === v.version && b('เผยแพร่ภาษานี้', set('published', 'เผยแพร่แล้ว'), 'btn sm'), b('ส่งกลับไปตรวจ', set('review', 'บันทึกแล้ว'))], t.status === 'published' && !orig && b('ถอนภาษานี้', set('ready', 'ถอนแล้ว')))) })) : h('p', { class: 'soft' }, 'เตรียมไฟล์บนเครื่องทีมงานด้วยคำสั่ง ', h('code', null, cmd)),
+    h('div', { class: 'bts' }, v && b('ดูตัวอย่าง', () => preview(s, e, v)), fresh && b(e.live_version ? 'เผยแพร่ชุดใหม่' : 'เผยแพร่ตอน', act(() => api('POST', `/episodes/${e.id}/publish`, { on: true }), 'เผยแพร่แล้ว'), 'btn sm'),
+      e.live_version && b('ถอนตอน', () => ask('ถอนตอน', `ผู้ชมจะดูตอนที่ ${e.number} ไม่ได้ทันที เผยแพร่ใหม่ได้ภายหลัง`, 'ถอนออก', () => api('POST', `/episodes/${e.id}/publish`, { on: false }), 'ถอนแล้ว')), b('แก้ชื่อตอน', () => editEpisode(e)),
+      b('ขึ้น', act(() => api('POST', `/series/${s.id}/episodes/order`, { ids: move(s.episodes, j, -1) })), undefined, { disabled: !j, 'aria-label': `เลื่อนตอนที่ ${e.number} ขึ้น` }), b('ลง', act(() => api('POST', `/series/${s.id}/episodes/order`, { ids: move(s.episodes, j, 1) })), undefined, { disabled: j === s.episodes.length - 1, 'aria-label': `เลื่อนตอนที่ ${e.number} ลง` })));
+}
+const inp = (label: string, name: string, value = '', p: Record<string, unknown> = {}) => h('label', null, label, h('input', { name, value, ...p }));
+const area = (label: string, name: string, value = '', max = 1000) => { const x = h('textarea', { name, rows: 3, maxlength: max }); x.value = value; return h('label', null, label, x) };
+function form(title: string, fields: Node[], save: (f: FormData) => Promise<unknown>) {
+  const err = h('p', { class: 'err', role: 'alert' }), ok = h('button', { class: 'btn', type: 'submit' }, 'บันทึก');
+  const f = h('form', { class: 'form', onsubmit: async (e: Event) => { e.preventDefault(); ok.disabled = true; err.textContent = ''; try { await save(new FormData(f)); d.close(); await load(); toast('บันทึกแล้ว') } catch (x) { err.textContent = (x as Error).message; ok.disabled = false } } }, ...fields, err, ok), d = sheet(title, 'ปิดหน้าต่าง', f);
+  f.querySelector('input')?.focus();
+}
+function editSeries(s?: Ser) {
+  form(s ? 'แก้ข้อมูลซีรีย์' : 'เพิ่มซีรีย์', [h('div', { class: 'two' }, inp('ชื่อเรื่อง (ไทย)', 'title_th', s?.title_th, { required: true, maxlength: 120 }), inp('ชื่อเรื่อง (อังกฤษ)', 'title_en', s?.title_en, { required: true, maxlength: 120 })),
+    inp('ลิงก์ ใช้ a-z 0-9 และขีดกลาง', 'slug', s?.slug, { required: true, maxlength: 80, pattern: '[a-z0-9]+(-[a-z0-9]+)*' }), h('div', { class: 'two' }, area('เรื่องย่อ (ไทย)', 'synopsis_th', s?.synopsis_th), area('เรื่องย่อ (อังกฤษ)', 'synopsis_en', s?.synopsis_en)),
+    h('div', { class: 'two' }, area('คำเตือนเนื้อหา (ไทย)', 'warning_th', s?.warning_th, 300), area('คำเตือนเนื้อหา (อังกฤษ)', 'warning_en', s?.warning_en, 300)),
+    h('fieldset', null, h('legend', null, 'หมวดหมู่'), h('div', { class: 'cks' }, D.genres.map(g => h('label', { class: 'ck' }, h('input', { type: 'checkbox', name: 'genres', value: g.slug, checked: s?.genres.includes(g.slug) }), g.name_th)))),
+    h('label', null, 'ภาษาต้นฉบับ', h('select', { name: 'orig_lang' }, D.languages.map(l => h('option', { value: l.code, selected: l.code === (s?.orig_lang ?? 'en') }, l.name_th)))),
+    h('label', { class: 'ck' }, h('input', { type: 'checkbox', name: 'ai_made', checked: s ? !!s.ai_made : true }), 'แสดงป้ายสร้างด้วย AI'), h('label', { class: 'ck' }, h('input', { type: 'checkbox', name: 'featured', checked: !!s?.featured }), 'แสดงเป็นเรื่องเด่นหน้าแรก')],
+    f => { const v: Record<string, unknown> = { genres: f.getAll('genres'), ai_made: f.has('ai_made'), featured: f.has('featured') }; for (const k of ['title_th', 'title_en', 'slug', 'synopsis_th', 'synopsis_en', 'warning_th', 'warning_en', 'orig_lang']) v[k] = f.get(k); return s ? api('PATCH', '/series/' + s.id, v) : api('POST', '/series', v) });
+}
+const editEpisode = (e: Ep) => form(`ชื่อตอนที่ ${e.number}`, [inp('ชื่อตอน (ไทย)', 'title_th', e.title_th, { maxlength: 120 }), inp('ชื่อตอน (อังกฤษ)', 'title_en', e.title_en, { maxlength: 120 })], f => api('PATCH', '/episodes/' + e.id, Object.fromEntries(f)));
+function pickCover(s: Ser) {
+  const i = h('input', { type: 'file', accept: 'image/*', name: 'cover', required: true });
+  form('ภาพปก', [h('p', { class: 'soft' }, 'ระบบจะตัดเป็นแนวตั้ง 2:3 จากกลางภาพ และย่อให้เปิดเร็ว'), h('label', null, 'เลือกภาพ', i)], async () => {
+    const im = await createImageBitmap(i.files![0]!).catch(() => { throw Error('เปิดภาพนี้ไม่ได้ ใช้ JPEG PNG หรือ WebP') });
+    const w = Math.min(im.width, im.height * 2 / 3), hh = w * 1.5, c = h('canvas', { width: 720, height: 1080 }); c.getContext('2d')!.drawImage(im, (im.width - w) / 2, (im.height - hh) / 2, w, hh, 0, 0, 720, 1080);
+    return api('PUT', `/series/${s.id}/cover`, await new Promise<Blob>(r => c.toBlob(x => r(x!), 'image/jpeg', .82)));
+  });
+}
+function preview(s: Ser, e: Ep, v: Ver) {
+  const base = `/admin/media/${e.id}/${v.version}`, video = h('video', { controls: true, playsinline: true, controlslist: 'nofullscreen' }), core = new HlsPlayer(video), cue = h('p', { class: 'cue', hidden: true }); let cues: Cue[] = [];
+  video.addEventListener('timeupdate', () => { const t = cues.find(x => video.currentTime >= x.s && video.currentTime < x.e)?.t ?? ''; cue.textContent = t; cue.hidden = !t }); core.onfatal = () => toast('เล่นตัวอย่างไม่ได้ ตรวจว่าอัปโหลดครบแล้ว');
+  const group = (items: [string, string][], cur: string, f: (l: string) => void) => { const g = h('div', { class: 'bts' }, items.map(([id, n]) => b(n, x => { for (const y of g.children) y.setAttribute('aria-pressed', String(y === x.currentTarget)); f(id) }, 'btn alt sm', { 'aria-pressed': String(id === cur) }))); return g };
+  const T = (k: string) => v.tracks.filter(t => t.kind === k).map(t => [t.lang, (k === 'audio' ? 'เสียง' : 'คำบรรยาย') + lang(t.lang)] as [string, string]);
+  const d = sheet(`ตัวอย่างตอนที่ ${e.number}`, 'ปิดหน้าต่าง', h('div', { class: 'pv' }, video, cue), group(T('audio'), s.orig_lang, l => core.setLang(l)), T('subs').length ? group([['', 'ไม่แสดงคำบรรยาย'], ...T('subs')], '', async l => { cues = l ? await loadCues(`${base}/s-${l}.vtt`).catch(() => []) : [] }) : null);
+  d.addEventListener('close', () => core.destroy()); void core.load(base + '/master.m3u8', s.orig_lang, 0).catch(() => core.onfatal());
+}
+let days = 30;
+async function statsTab(): Promise<Node[]> {
+  type R = { plays: number; completes: number; errors: number }; const x = await api<{ episodes: (R & { title_th: string; number: number })[]; languages: { lang: string; plays: number }[]; days: (R & { day: string })[] }>('GET', '/stats?days=' + days);
+  const sum = (k: keyof R) => x.days.reduce((a, d) => a + d[k], 0), n = (v: number) => v.toLocaleString('th-TH'), pc = (a: number, z: number) => z ? Math.round(Math.min(1, a / z) * 100) + '%' : '-', top = Math.max(1, ...x.languages.map(l => l.plays));
+  return [h('div', { class: 'head' }, h('h1', null, 'สถิติ'), h('div', { class: 'bts' }, [7, 30, 90].map(k => b(`${k} วัน`, () => { days = k; void draw() }, 'btn alt sm', { 'aria-pressed': String(days === k), 'data-k': 'd' + k })))),
+    h('div', { class: 'nums' }, [['ยอดเล่น', n(sum('plays'))], ['ดูจบ', pc(sum('completes'), sum('plays'))], ['เล่นไม่สำเร็จ', n(sum('errors'))]].map(([a, v]) => h('div', null, h('b', null, v), a))),
+    ...(x.episodes.length ? [h('h2', null, 'ภาษาเสียงที่เลือก'), ...x.languages.map(l => h('div', { class: 'lb' }, h('span', null, lang(l.lang)), h('i', { style: { width: l.plays / top * 100 + '%' } }), h('span', null, n(l.plays)))), h('h2', { style: { marginTop: '24px' } }, 'รายตอน'),
+      h('div', { class: 'scr', tabindex: 0, role: 'group', 'aria-label': 'สถิติรายตอน' }, h('table', null, h('thead', null, h('tr', null, ['ตอน', 'ยอดเล่น', 'ดูจบ', 'ไม่สำเร็จ'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', null, x.episodes.map(e => h('tr', null, h('td', null, `${e.title_th} ตอนที่ ${e.number}`), h('td', null, n(e.plays)), h('td', null, pc(e.completes, e.plays)), h('td', null, n(e.errors)))))))] : [h('p', { class: 'soft' }, 'ยังไม่มีการเล่นในช่วงนี้')])];
+}
+async function reportsTab(): Promise<Node[]> {
+  const K: Record<string, string> = { playback: 'เล่นไม่ได้หรือกระตุก', audio: 'เสียงหรือคำพากย์ผิด', subtitles: 'คำบรรยายผิด', inappropriate: 'เนื้อหาไม่เหมาะสม', other: 'เรื่องอื่น' };
+  const l = await api<{ id: number; kind: string; detail: string; lang: string; status: string; created_at: string; title_th: string; slug: string; number: number }[]>('GET', '/reports');
+  return [h('h1', null, 'เรื่องที่แจ้ง'), ...(l.length ? l.map(r => h('article', { class: 'rep ' + r.status }, h('div', null, h('h2', null, K[r.kind] ?? r.kind), h('small', null, h('a', { href: `/w/${r.slug}/${r.number}` }, `${r.title_th} ตอนที่ ${r.number}`), ` · เสียง${lang(r.lang)} · ${new Date(r.created_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}`), r.detail && h('p', null, r.detail)), b(r.status === 'open' ? 'จัดการแล้ว' : 'เปิดเรื่องอีกครั้ง', act(() => api('PATCH', '/reports/' + r.id, { status: r.status === 'open' ? 'done' : 'open' }))))) : [h('p', { class: 'soft' }, 'ยังไม่มีเรื่องที่แจ้ง')])];
+}
+function langsTab(): Node[] {
+  return [h('div', { class: 'head' }, h('h1', null, 'ภาษา'), b('เพิ่มภาษา', () => form('เพิ่มภาษา', [inp('รหัสภาษา เช่น ja', 'code', '', { required: true, pattern: '[a-z]{2,3}(-[a-z]{2,4})?' }), inp('ชื่อภาษาไทย', 'name_th', '', { required: true }), inp('ชื่อภาษาอังกฤษ', 'name_en', '', { required: true }), inp('ชื่อที่เจ้าของภาษาใช้', 'native', '', { required: true })], f => api('POST', '/languages', Object.fromEntries(f))), 'btn')),
+    h('p', { class: 'soft' }, 'เพิ่มแล้วใช้กับเสียงและคำบรรยายของทุกเรื่องได้'), h('div', { class: 'scr' }, h('table', null, h('thead', null, h('tr', null, ['ภาษา', 'ชื่อในภาษานั้น', 'รหัส'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', null, D.languages.map(l => h('tr', null, h('td', null, l.name_th), h('td', null, l.native), h('td', null, l.code))))))];
+}
+load().catch(e => root.replaceChildren(h('main', { class: 'adm' }, h('h1', null, 'เปิดหน้าทีมงานไม่ได้'), h('p', null, (e as Error).message))));

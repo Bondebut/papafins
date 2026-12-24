@@ -1,0 +1,15 @@
+import { build } from 'esbuild';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+rmSync('public/build', { recursive: true, force: true }); mkdirSync('public/build', { recursive: true });
+const r = await build({ entryPoints: { app: 'client/app.ts', admin: 'client/admin.ts' }, bundle: true, splitting: true, format: 'esm', minify: true, target: ['es2022', 'safari16'], outdir: 'public/build', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', metafile: true, logLevel: 'warning' });
+const out = n => '/' + Object.entries(r.metafile.outputs).find(([, o]) => o.entryPoint === `client/${n}.ts`)[0].replace(/^public\//, '');
+const font = f => { const n = `${f.split('/').pop().replace('.woff2', '')}-${createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 8)}.woff2`; copyFileSync(f, 'public/build/' + n); return '/build/' + n };
+const A = 'node_modules/@fontsource-variable/anuphan/files/anuphan-', C = 'node_modules/@fontsource/chonburi/files/chonburi-';
+const TH = 'U+0E01-0E3A,U+0E3F-0E5B,U+200C-200D,U+25CC', LA = 'U+0000-00FF,U+2013-2014,U+2018-201E,U+2026';
+const fonts = { thai: font(A + 'thai-wght-normal.woff2'), latin: font(A + 'latin-wght-normal.woff2'), dThai: font(C + 'thai-400-normal.woff2'), dLatin: font(C + 'latin-400-normal.woff2') };
+const face = (n, w, u, range) => `@font-face{font-family:${n};font-weight:${w};font-display:swap;src:url(${u}) format("woff2");unicode-range:${range}}`;
+const css = async f => (await build({ entryPoints: [f], minify: true, write: false, loader: { '.css': 'css' } })).outputFiles[0].text;
+const CSS = face('Anuphan', '100 700', fonts.thai, TH) + face('Anuphan', '100 700', fonts.latin, LA) + face('Chonburi', 400, fonts.dThai, TH) + face('Chonburi', 400, fonts.dLatin, LA) + await css('client/app.css');
+writeFileSync('src/gen.ts', `// สร้างโดย tools/build.mjs ห้ามแก้ด้วยมือ\nexport const APP=${JSON.stringify(out('app'))};\nexport const ADMIN=${JSON.stringify(out('admin'))};\nexport const FONTS=${JSON.stringify(fonts)};\nexport const CSS=${JSON.stringify(CSS)};\nexport const ADMIN_CSS=${JSON.stringify(await css('client/admin.css'))};\n`);
+for (const [f, o] of Object.entries(r.metafile.outputs)) console.log(f, (o.bytes / 1024).toFixed(0) + ' KB');

@@ -1,0 +1,6 @@
+const {chromium}=require('/opt/node-tools/node_modules/playwright');const fs=require('fs'),{spawn}=require('child_process');
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const p=await b.newPage();p.on('pageerror',e=>console.log(e));await p.goto('file:///tmp/b/scene.html');const S=JSON.parse(fs.readFileSync('timed.json'));await p.evaluate(s=>{ST=s},S);
+const shot=async(e,t)=>Buffer.from((await p.evaluate(([e,t])=>draw(e,t),[e,t])).split(',')[1],'base64');
+if(process.argv[2]=='s'){let n=0;for(const [e,t] of [[1,2],[1,4],[1,9.5],[1,15],[1,48.5],[2,37],[2,48.5],[3,4]])fs.writeFileSync(`f/${n++}.jpg`,await shot(e,t))}
+else{for(const e of S){const f=spawn('ffmpeg',['-y','-loglevel','error','-f','mjpeg','-framerate','24','-i','-','-vf','scale=out_range=tv,format=yuv420p','-c:v','libx264','-profile:v','main','-crf','25','-preset','medium','-g','48','-movflags','+faststart',`ep${e.id}.mp4`],{stdio:['pipe','inherit','inherit']});for(let i=0;i<e.dur*24;i++)if(!f.stdin.write(await shot(e.id,i/24)))await new Promise(r=>f.stdin.once('drain',r));f.stdin.end();await new Promise(r=>f.on('close',r));console.log('done',e.id)}
+fs.writeFileSync('poster.jpg',await shot(1,2.5));fs.writeFileSync('t1.jpg',await shot(1,15));fs.writeFileSync('t2.jpg',await shot(2,37));fs.writeFileSync('t3.jpg',await shot(3,4))}await b.close()})()
