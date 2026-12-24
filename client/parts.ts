@@ -20,9 +20,10 @@ export const audioItems = (s: Series, codes: string[], name: (c: string) => stri
 export function start(s: Series, name: (c: string) => string, ...acts: Node[]) {
   const all = audioItems(s, s.list.flatMap(e => e.audio), name), first = s.list[0]!, line = h('p', { class: 'line' });
   const cur = () => { const w = get('audio', s.orig); return all.some(x => x.id === w) ? w : s.orig };
+  // ไทยไม่เว้นวรรคระหว่างคำ จึงให้ตัดบรรทัดตรงช่องว่างของประโยคก่อน
   const say = async () => {
     const l = cur(), c = first.subs.includes(l) ? (await loadCues(`${first.base}/s-${l}.vtt`).catch(() => []))[0] : undefined;
-    if (l === cur()) { line.hidden = !c; line.lang = l; line.textContent = c ? `“${c.t.replace(/\s*\n\s*/g, ' ')}”` : '' }
+    if (l === cur()) { line.hidden = !c; line.lang = l; line.replaceChildren(...c ? `“${c.t}”`.split(/\s+/).flatMap(w => [h('span', null, w), ' ']) : []) }
   };
   void say();
   return h('div', { class: 'start' }, line, all.length > 1 && h('div', { class: 'voice' }, h('span', { class: 'soft' }, t('listen')), choice(t('listen'), all, cur, id => { set('audio', id); void say() })), h('div', { class: 'acts' }, acts));
