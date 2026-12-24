@@ -13,7 +13,8 @@ const D = {
   loadFail: ['เล่นตอนนี้ไม่ได้', 'This episode will not play'], loadTip: ['ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'Check your connection and try again.'], retry: ['ลองใหม่', 'Try again'], toList: ['ดูรายการตอน', 'See all episodes'], done: ['จบตอนล่าสุดแล้ว', 'You are all caught up'], again: ['ดูอีกครั้ง', 'Watch again'], others: ['ดูเรื่องอื่น', 'Find another series'],
   play: ['เล่น', 'Play'], pause: ['หยุด', 'Pause'], back: ['กลับ', 'Back'], next: ['ตอนถัดไป', 'Next episode'], prev: ['ตอนก่อนหน้า', 'Previous episode'], seek: ['ตำแหน่งในตอน', 'Position'], close: ['ปิดหน้าต่าง', 'Close'], epList: ['รายการตอน', 'Episodes'],
   epGone: ['ตอนนี้ถูกถอนออกแล้ว เลือกตอนอื่นได้ที่นี่', 'That episode was removed. Pick another one here.'], notFound: ['ไม่พบหน้านี้', 'Page not found'], notFoundTip: ['เรื่องนี้อาจถูกถอนออกแล้ว', 'This series may have been removed.'], offline: ['ไม่ได้เชื่อมต่ออินเทอร์เน็ต', 'You are offline'],
-  install: ['ติดตั้งบนหน้าจอ', 'Add to home screen'], installIos: ['แตะปุ่มแชร์ของ Safari แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”', 'Tap Share in Safari, then “Add to Home Screen”.'], terms: ['ข้อกำหนด', 'Terms'], privacy: ['ความเป็นส่วนตัว', 'Privacy'], switchTo: ['English', 'ไทย'],
+  install: ['ติดตั้งบนหน้าจอ', 'Add to home screen'], installIos: ['แตะปุ่มแชร์ของ Safari แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”', 'Tap Share in Safari, then “Add to Home Screen”.'], terms: ['ข้อกำหนด', 'Terms'], privacy: ['ความเป็นส่วนตัว', 'Privacy'], switchTo: ['English', 'ไทย'], uiLang: ['ภาษาของหน้าจอ', 'Screen language'],
+  listen: ['ฟังเสียง', 'Listen in'], langs: ['เสียงและคำบรรยาย', 'Audio and subtitles'], voice: ['เสียง', 'Audio'], allEps: ['ทุกตอน', 'All episodes'], details: ['รายละเอียดเรื่อง', 'About this series'], nowOn: ['กำลังเล่น', 'Playing'], upNext: ['ตอนถัดไป: {x}', 'Up next: {x}'], epOf: ['ตอน {n}/{m}', 'Ep {n}/{m}'],
 } as const;
 export type Key = keyof typeof D;
 export type Bi = { th: string; en: string };

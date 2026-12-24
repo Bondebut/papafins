@@ -1,9 +1,10 @@
-import { h, icon, mmss, type Icon } from './dom';
+import { h, icon, type Icon } from './dom';
 import { type Key, bi, setUi, t, ui } from './i18n';
 import { get, set } from './store';
 import { legal } from './legal';
 import type { Card, Catalog, Lang, Series } from './types';
 import { openPlayer } from './player';
+import { tiles, voices } from './parts';
 
 const boot = JSON.parse(document.getElementById('data')!.textContent!) as { site: string; catalog?: Catalog; series?: Series; notFound?: boolean };
 const root = document.getElementById('app')!;
@@ -33,7 +34,7 @@ function shell(active: string, ...kids: Parameters<typeof h>[2][]) {
   const nav = (href: string, i: Icon, k: Key) => link(href, { 'aria-current': active === href ? 'page' : null }, icon(i, 26), h('span', null, t(k)));
   root.replaceChildren(h('header', { class: 'bar' }, link('/', { class: 'logo' }, h('img', { src: '/logo.svg', alt: '', width: 30, height: 30 }), boot.site),
     h('nav', { 'aria-label': ui === 'th' ? 'เมนูหลัก' : 'Main' }, nav('/', 'home', 'home'), nav('/search', 'search', 'search'), nav('/saved', active === '/saved' ? 'saved' : 'save', 'saved')),
-    h('button', { class: 'lang', lang: ui === 'th' ? 'en' : 'th', onclick: () => { setUi(ui === 'th' ? 'en' : 'th'); void render() } }, t('switchTo'))),
+    h('button', { class: 'lang', 'aria-label': `${t('uiLang')}: ${t('switchTo')}`, onclick: () => { setUi(ui === 'th' ? 'en' : 'th'); void render() } }, icon('globe', 20), h('span', { lang: ui === 'th' ? 'en' : 'th' }, t('switchTo')))),
     h('main', null, ...kids),
     h('footer', null, h('button', { class: 'install', hidden: standalone || !(installer || ios), onclick: () => installer ? void installer.prompt() : toast(t('installIos')) }, t('install')), link('/terms', {}, t('terms')), link('/privacy', {}, t('privacy'))));
 }
@@ -42,15 +43,16 @@ const card = (s: Card, eager = false) => link('/s/' + s.slug, { class: 'card' },
 const row = (title: string, items: Node[]) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row', tabindex: 0, role: 'group', 'aria-label': title }, items)) : null;
 const blank = (title: string, tip: string, ...act: Node[]) => h('div', { class: 'blank' }, h('h1', null, title), h('p', null, tip), ...act);
 
-function home(c: Catalog) {
+function home(c: Catalog, full?: Series | null) {
   if (!c.series.length) return shell('/', blank(boot.site, t('empty')));
   const top = c.series.find(s => s.featured) ?? c.series[0]!, prog = Object.fromEntries(Object.entries(get('progress', {})).filter(([slug, p]) => c.series.find(s => s.slug === slug)?.nums.includes(p.ep)));
   const cont = Object.entries(prog).sort((a, b) => b[1].at - a[1].at).flatMap(([slug, p]) => { const s = c.series.find(x => x.slug === slug); return s ? [link(`/w/${slug}/${p.ep}`, { class: 'card' }, h('img', { src: s.cover, alt: '', width: 240, height: 360 }), h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } })), h('b', null, bi(s.title)), h('small', null, t('ep', { n: p.ep })))] : [] });
   // หมวดที่มีไม่ถึงสามเรื่องแสดงเป็นปุ่มอย่างเดียว ไม่งั้นปกเดิมจะซ้ำทั้งหน้า
   const p = prog[top.slug], genres = c.genres.map(g => [g, c.series.filter(s => s.genres.includes(g.slug))] as const).filter(([, l]) => l.length);
-  shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', null, bi(top.synopsis)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? top.nums[0]}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('watch')), link('/s/' + top.slug, { class: 'btn alt' }, t('eps', { n: top.episodes }))), badge(top))),
-    row(t('cont'), cont), row(t('isNew'), [...c.series].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map(s => card(s))),
-    genres.length > 0 && h('section', null, h('h2', null, t('genres')), h('div', { class: 'chips pad' }, genres.map(([g]) => link('/search?g=' + g.slug, {}, g[ui])))),
+  shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', { class: 'meta' }, badge(top), top.genres.map(x => h('span', null, c.genres.find(g => g.slug === x)?.[ui]))), h('p', { class: 'hook' }, bi(top.synopsis)), full && voices(full, l => langName(l)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? top.nums[0]}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('startEp', { n: top.nums[0]! })), saveBtn(top.slug)))),
+    full && h('section', { class: 'strip' }, h('h2', null, t('allEps'), link('/s/' + top.slug, {}, t('details'))), tiles(full)),
+    row(t('cont'), cont.filter(() => c.series.length > 1)), row(t('isNew'), c.series.filter(s => s !== top).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map(s => card(s))),
+    c.series.length > 1 && genres.length > 0 && h('section', null, h('h2', null, t('genres')), h('div', { class: 'chips pad' }, genres.map(([g]) => link('/search?g=' + g.slug, {}, g[ui])))),
     genres.filter(([, l]) => l.length > 2).map(([g, l]) => row(g[ui], l.map(s => card(s)))));
 }
 function search(c: Catalog) {
@@ -70,16 +72,18 @@ function saved(c: Catalog) {
   const l = get('saved', []).flatMap(x => c.series.find(s => s.slug === x) ?? []);
   shell('/saved', l.length ? h('div', { class: 'page' }, h('h1', null, t('saved')), h('div', { class: 'grid' }, l.map(s => card(s)))) : blank(t('savedEmpty'), t('savedTip'), link('/', { class: 'btn' }, t('browse'))));
 }
+function saveBtn(slug: string) {
+  const b = h('button', { class: 'btn alt keep', onclick: () => { toggleSave(slug); paint() } }), paint = () => { const on = isSaved(slug); b.replaceChildren(icon(on ? 'saved' : 'save', 22), t(on ? 'unsave' : 'save')); b.setAttribute('aria-pressed', String(on)) }; paint(); return b;
+}
 function series(s: Series, c?: Catalog) {
   const p = get('progress', {})[s.slug], genre = (x: string) => c?.genres.find(g => g.slug === x)?.[ui];
-  const sv = h('button', { class: 'btn alt', onclick: () => { toggleSave(s.slug); paint() } }), paint = () => { const on = isSaved(s.slug); sv.replaceChildren(icon(on ? 'saved' : 'save', 20), t(on ? 'unsave' : 'save')); sv.setAttribute('aria-pressed', String(on)) }; paint();
   const all = (k: 'audio' | 'subs') => [...new Set(s.list.flatMap(e => e[k]))].map(l => langName(l, c?.languages)).join(', ');
-  shell('', h('article', { class: 'series' }, h('img', { src: s.cover, alt: '', width: 720, height: 1080, fetchpriority: 'high' }), h('div', null, h('h1', null, bi(s.title)),
-    h('p', { class: 'meta' }, badge(s), s.genres.map(genre).filter(Boolean).map(x => h('span', null, x!))), h('p', null, bi(s.synopsis)),
+  shell('', h('article', { class: 'series' }, h('div', { class: 'haze', style: { backgroundImage: `url(${s.cover})` } }), h('img', { src: s.cover, alt: '', width: 720, height: 1080, fetchpriority: 'high' }), h('div', { class: 'head' }, h('h1', null, bi(s.title)),
+    h('p', { class: 'meta' }, badge(s), s.genres.map(genre).filter(Boolean).map(x => h('span', null, x!)))), h('div', { class: 'body' }, h('p', null, bi(s.synopsis)),
     bi(s.warning) && h('p', { class: 'warn' }, h('b', null, t('warning')), ' ', bi(s.warning)),
-    h('div', { class: 'acts' }, link(`/w/${s.slug}/${p && s.list.some(e => e.n === p.ep) ? p.ep : s.list[0]!.n}`, { class: 'btn' }, icon('play', 20), p && s.list.some(e => e.n === p.ep) ? t('contEp', { n: p.ep }) : t('startEp', { n: s.list[0]!.n })), sv),
-    h('dl', null, h('div', null, h('dt', null, t('audio')), h('dd', null, all('audio'))), all('subs') && h('div', null, h('dt', null, t('subs')), h('dd', null, all('subs')))),
-    h('h2', null, t('eps', { n: s.list.length })), h('ol', { class: 'eps' }, s.list.map(e => h('li', null, link(`/w/${s.slug}/${e.n}`, {}, h('img', { src: e.base + '/poster.jpg', alt: '', width: 68, height: 90, loading: 'lazy' }), h('span', null, h('b', null, t('ep', { n: e.n }), ' ', bi(e.title)), h('small', null, t('audioIn', { l: e.audio.map(x => langName(x, c?.languages)).join(', ') })), p?.ep === e.n && h('span', { class: 'prog' }, h('i', { style: { width: p.t / p.d * 100 + '%' } }))), h('small', null, mmss(e.dur)))))))));
+    voices(s, l => langName(l, c?.languages)), h('div', { class: 'acts' }, link(`/w/${s.slug}/${p && s.list.some(e => e.n === p.ep) ? p.ep : s.list[0]!.n}`, { class: 'btn' }, icon('play', 20), p && s.list.some(e => e.n === p.ep) ? t('contEp', { n: p.ep }) : t('startEp', { n: s.list[0]!.n })), saveBtn(s.slug)),
+    h('dl', null, all('subs') && h('div', null, h('dt', null, t('subs')), h('dd', null, all('subs')))),
+    h('h2', null, t('eps', { n: s.list.length })), tiles(s))));
 }
 async function render() {
   const my = ++job, path = location.pathname; stop?.(); stop = undefined;
@@ -96,7 +100,9 @@ async function render() {
       if (s && m[3]) { toast(t('epGone')); return go('/s/' + s.slug, true) }
     } else if (path === '/' || path === '/search' || path === '/saved') {
       const c = await loadCatalog(); if (my !== job) return;
-      title(path === '/' ? undefined : t(path === '/search' ? 'search' : 'saved')); (path === '/' ? home : path === '/search' ? search : saved)(c); scrollTo(0, 0);
+      const lead = path === '/' ? c.series.find(s => s.featured) ?? c.series[0] : undefined; let full = lead && detail.get(lead.slug);
+      if (lead && !full) { full = await getJson<Series>('/api/series/' + lead.slug).catch(() => null) ?? undefined; if (my !== job) return; if (full) detail.set(lead.slug, full) }
+      title(path === '/' ? undefined : t(path === '/search' ? 'search' : 'saved')); path === '/' ? home(c, full) : path === '/search' ? search(c) : saved(c); scrollTo(0, 0);
       if (path === '/search' && matchMedia('(hover:hover)').matches) document.getElementById('q')?.focus(); return;
     } else if (path === '/terms' || path === '/privacy') { title(t(path === '/terms' ? 'terms' : 'privacy')); shell('', legal(path === '/terms' ? 'terms' : 'privacy')); scrollTo(0, 0); return }
     document.body.classList.remove('watching'); title(t('notFound')); shell('', blank(t('notFound'), t('notFoundTip'), link('/', { class: 'btn' }, t('home'))));
