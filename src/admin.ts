@@ -121,6 +121,15 @@ export async function adminApi(req: Request, env: Env, path: string, who: string
     for (const k of ['title_th', 'title_en']) if (k in b) f[k] = str(b[k], 120);
     await update(env, 'episodes', id, f); return json({ ok: true });
   }
+  // ลบได้เฉพาะรายการที่ยังว่าง เพื่อแก้การกดเพิ่มผิด รายการที่มีไฟล์แล้วให้ถอนแทน
+  if (is('DELETE', /^\/api\/episodes\/(\d+)$/)) {
+    const e = await need(env, 'episodes', +m![1]!); if (e.last_version) throw new HttpError(409, 'ตอนนี้มีไฟล์แล้ว ใช้ถอนตอนแทน');
+    await env.DB.prepare('DELETE FROM episodes WHERE id=? AND last_version=0').bind(e.id).run(); return json({ ok: true });
+  }
+  if (is('DELETE', /^\/api\/series\/(\d+)$/)) {
+    const s = await need(env, 'series', +m![1]!); if (await env.DB.prepare('SELECT 1 FROM episodes WHERE series_id=?').bind(s.id).first()) throw new HttpError(409, 'เรื่องนี้มีตอนแล้ว ใช้ถอนทั้งเรื่องแทน');
+    await env.DB.prepare('DELETE FROM series WHERE id=?').bind(s.id).run(); if (s.cover) await env.DRAFT.delete('covers/' + s.cover); return json({ ok: true });
+  }
   if (is('POST', /^\/api\/episodes\/(\d+)\/publish$/)) { const id = +m![1]!; (await body(req)).on ? await publishEpisode(env, id) : await unpublishEpisode(env, id); return json({ ok: true }) }
 
   // เครื่องมือเตรียมตอนเรียกสามขั้น: เปิดเวอร์ชันใหม่ อัปโหลดไฟล์ แล้วบันทึกภาษา

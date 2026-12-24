@@ -61,7 +61,7 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
   function fatal() {
     if (retried++ < 1) return open(ep, video.currentTime || undefined);
     failed = true; want = false; video.pause(); ui(); stage.classList.remove('wait', 'idle'); event('error', ep, lang);
-    say(t('loadFail'), t('loadTip'), ['retry', () => { retried = 0; open(ep); play() }], ['toList', () => go('/s/' + s.slug)]);
+    say(t('loadFail'), t('loadTip'), ['retry', () => { retried = 0; open(ep); play() }], ['toList', () => go('/s/' + s.slug)], ['report', report]);
   }
   core.onfatal = fatal;
   async function subs() { const my = ep, l = get('subs', ''); cues = []; if (l && my.subs.includes(l)) try { const c = await loadCues(`${my.base}/s-${l}.vtt`); if (ep === my && get('subs', '') === l) { cues = c; tick() } } catch { /* ดูต่อได้โดยไม่มีคำบรรยาย */ } else tick() }
@@ -86,8 +86,8 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
     const err = h('p', { class: 'err', role: 'alert' }), send = h('button', { class: 'btn', type: 'submit' }, t('send'));
     const f = h('form', { onsubmit: async (e: Event) => { e.preventDefault(); const v = new FormData(f); send.disabled = true; err.textContent = '';
       try { const r = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ episode: ep.id, lang, kind: v.get('kind'), detail: v.get('detail') }) }); if (!r.ok) throw r; d.close(); toast(t('sent')) } catch { err.textContent = t('fail'); send.disabled = false } } },
-      h('fieldset', null, h('legend', null, t('rKind')), kinds.map(([v, k]) => h('label', null, h('input', { type: 'radio', name: 'kind', value: v, required: true }), t(k)))),
-      h('label', { class: 'area' }, t('rDetail'), h('textarea', { name: 'detail', maxlength: 1000, rows: 3 })), h('p', { class: 'soft' }, t('rNote')), err, send);
+      h('fieldset', null, h('legend', null, t('rKind')), kinds.map(([v, k]) => h('label', null, h('input', { type: 'radio', name: 'kind', value: v, required: true, checked: failed && v === 'playback' }), t(k)))),
+      h('label', { class: 'area' }, t('rDetail'), h('textarea', { name: 'detail', maxlength: 1000, rows: 3 })), h('p', { class: 'soft' }, t('rNote')), err, send, h('p', { class: 'also' }, h('a', { href: '/terms' }, t('terms')), h('a', { href: '/privacy' }, t('privacy'))));
     const d = sheet(t('report'), t('close'), f); d.addEventListener('close', () => { if (was && !ac.signal.aborted) play() });
   }
 
@@ -96,7 +96,7 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
   on(video, 'canplay', () => { if (want && video.paused && !failed) play(); else if (!want) stage.classList.remove('wait') });
   on(video, 'playing', () => { stage.classList.remove('wait'); poster.hidden = true; if (!counted) { counted = true; event('play', ep, lang) } });
   on(video, 'pause', () => { if (want && !video.ended && !video.seeking && video.readyState > 2 && document.hidden) pause() });
-  on(video, 'ended', () => { event('complete', ep, lang); const n = at(1); if (n) { set('progress', { ...get('progress', {}), [s.slug]: { ep: n.n, t: 0, d: n.dur, at: Date.now() } }); go2(n) } else { want = false; ui(); const p = { ...get('progress', {}) }; delete p[s.slug]; set('progress', p); failed = true; stage.classList.remove('idle'); say(t('done'), undefined, ['again', () => { failed = false; say(); video.currentTime = 0; play() }], ['toList', () => go('/s/' + s.slug)]) } });
+  on(video, 'ended', () => { event('complete', ep, lang); const n = at(1); if (n) { set('progress', { ...get('progress', {}), [s.slug]: { ep: n.n, t: 0, d: n.dur, at: Date.now() } }); go2(n) } else { want = false; ui(); const p = { ...get('progress', {}) }; delete p[s.slug]; set('progress', p); failed = true; stage.classList.remove('idle'); say(t('done'), undefined, ['again', () => { failed = false; say(); video.currentTime = 0; play() }], ['toList', () => go('/s/' + s.slug)], ['others', () => go('/')]) } });
   on(document, 'visibilitychange', () => { if (document.hidden && want) pause() }); on(window, 'pagehide', () => keep());
   // ภาพค้างทั้งที่มีข้อมูลพอ: เปิดตอนนี้ใหม่จากจุดเดิม
   let lastT = -1, stuck = 0;

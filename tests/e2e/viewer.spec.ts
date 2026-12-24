@@ -15,8 +15,9 @@ const listen = (p: Page) => p.evaluate(async () => {
 });
 
 test('V1 หน้าแรก: เรื่องเด่น ดูต่อ มาใหม่ หมวดหมู่', async ({ page }) => {
-  await page.goto('/'); await expect(page.locator('.hero h1')).toHaveText('เรื่องทดสอบ'); for (const n of ['มาใหม่', 'ลึกลับ', 'ตลก']) await expect(page.getByRole('heading', { name: n })).toBeVisible();
+  await page.goto('/'); await expect(page.locator('.hero h1')).toHaveText('เรื่องทดสอบ'); for (const n of ['มาใหม่', 'หมวดหมู่']) await expect(page.getByRole('heading', { name: n })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ดูต่อ' })).toHaveCount(0); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('.chips').getByRole('link', { name: 'ตลก' }).click(); await expect(page.locator('.grid .card')).toHaveCount(1); await expect(page.locator('.grid .card')).toContainText('หัวเราะ');
 });
 test('V2 ค้นหาไทย อังกฤษ และหมวดหมู่', async ({ page }) => {
   await page.goto('/search'); const q = page.locator('#q'), c = page.locator('.grid .card');
@@ -55,6 +56,10 @@ test('V7 ดูต่อจากที่ค้าง', async ({ page }) => {
   await watch(page, 2); await page.locator('[type=range]').evaluate((e: HTMLInputElement) => { e.value = '12'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')) }); await expect.poll(() => time(page)).toBeGreaterThan(12.2);
   await page.goto('/'); await expect(page.getByRole('heading', { name: 'ดูต่อ' })).toBeVisible(); await page.locator('.hero .btn').first().click(); await expect(page.locator('.player')).toHaveAttribute('data-ep', '2'); await expect.poll(() => time(page)).toBeGreaterThan(11.5);
 });
+test('V7 V9 ตอนที่ถูกถอนพาไปหน้าซีรีย์ และหน้าแรกไม่ชี้ไปตอนที่ไม่มี', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pf-progress', JSON.stringify({ tone: { ep: 9, t: 5, d: 24, at: 1 } }))); await page.goto('/'); await expect(page.locator('.hero .btn').first()).toHaveAttribute('href', '/w/tone/1'); await expect(page.getByRole('heading', { name: 'ดูต่อ' })).toHaveCount(0);
+  await page.goto('/w/tone/9'); await expect(page.locator('.series h1')).toHaveText('เรื่องทดสอบ'); await expect(page.getByText('ตอนนี้ถูกถอนออกแล้ว')).toBeVisible(); expect(page.url()).toMatch(/\/s\/tone$/);
+});
 test('V8 รายการโปรด', async ({ page }) => {
   await page.goto('/saved'); await expect(page.getByText('ยังไม่มีเรื่องที่บันทึก')).toBeVisible(); await page.goto('/s/tone'); await page.getByRole('button', { name: 'บันทึก' }).click(); await page.goto('/saved'); await expect(page.locator('.card')).toHaveCount(1);
 });
@@ -74,12 +79,13 @@ test('V13 แจ้งปัญหา', async ({ page, browserName }) => {
   await watch(page); await wake(page); await page.click('#b-report'); await page.getByLabel('เสียงหรือคำพากย์ผิด').check(); await page.locator('textarea').fill(`<img src=x> ${browserName}`); await page.getByRole('button', { name: 'ส่งเรื่อง' }).click(); await expect(page.getByText('ส่งเรื่องแล้ว')).toBeVisible();
   await page.goto('/admin#reports'); const r = page.locator('.rep', { hasText: browserName }).first(); await expect(r).toContainText('<img src=x>'); await r.getByRole('button', { name: 'จัดการแล้ว' }).click(); await expect(r).toHaveClass(/done/);
 });
-test('V14 ข้อกำหนดและความเป็นส่วนตัว', async ({ page }) => { for (const [n, h] of [['ข้อกำหนด', 'ข้อกำหนดการใช้งาน'], ['ความเป็นส่วนตัว', 'ความเป็นส่วนตัว']] as const) { await page.goto('/'); await page.locator('footer').getByRole('link', { name: n }).click(); await expect(page.locator('h1')).toHaveText(h) } });
+test('V14 ข้อกำหนดและความเป็นส่วนตัว', async ({ page }) => { for (const [n, h] of [['ข้อกำหนด', 'ข้อกำหนดการใช้งาน'], ['ความเป็นส่วนตัว', 'ความเป็นส่วนตัว']] as const) { await page.goto('/'); await page.locator('footer').getByRole('link', { name: n }).click(); await expect(page.locator('h1')).toHaveText(h) }
+  await page.goto('/w/tone/1'); await wake(page); await page.click('#b-report'); await page.locator('dialog').getByRole('link', { name: 'ความเป็นส่วนตัว' }).click(); await expect(page.locator('h1')).toHaveText('ความเป็นส่วนตัว'); await expect(page.locator('dialog')).toHaveCount(0); });
 test.describe('เครือข่ายมีปัญหา', () => {
   // WebKit ไม่ให้ page.route เห็นคำขอที่ผ่าน service worker
   test.use({ serviceWorkers: 'block' });
   test('กู้คืนเมื่อเล่นไม่ได้', async ({ page }) => {
-  await page.route('**/master.m3u8', r => r.fulfill({ status: 503, body: '' })); await page.goto('/s/tone'); await page.locator('.eps a').first().click(); await expect(page.getByText('เล่นตอนนี้ไม่ได้')).toBeVisible({ timeout: 15_000 }); await page.unroute('**/master.m3u8'); await page.getByRole('button', { name: 'ลองใหม่' }).click(); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
+  await page.route('**/master.m3u8', r => r.fulfill({ status: 503, body: '' })); await page.goto('/s/tone'); await page.locator('.eps a').first().click(); await expect(page.getByText('เล่นตอนนี้ไม่ได้')).toBeVisible({ timeout: 15_000 }); await page.locator('.msg').getByRole('button', { name: 'แจ้งปัญหา' }).click(); await expect(page.getByLabel('เล่นไม่ได้หรือกระตุก')).toBeChecked(); await page.keyboard.press('Escape'); await page.unroute('**/master.m3u8'); await page.getByRole('button', { name: 'ลองใหม่' }).click(); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
 });
 });
 test('T7 คีย์บอร์ดและ WCAG AA', async ({ page }) => {

@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 
 const HELP = `วิธีใช้
   ตอนใหม่ หรือวิดีโอชุดใหม่:
-    npm run prepare-episode -- --series <ลิงก์เรื่อง> --episode <เลขตอน> --video ep1.mp4 \\
+    node tools/prepare.mjs --series <ลิงก์เรื่อง> --episode <เลขตอน> --video ep1.mp4 \\
       --audio en=ep1-en.wav --audio th=ep1-th.wav --subs th=ep1-th.srt --ai-tool "Wan 2.2 5B" --tool HeyGen
   เพิ่มภาษาให้ชุดเดิม: ใช้คำสั่งเดียวกันโดยไม่ใส่ --video
   --dry-run   แปลงและตรวจอย่างเดียว ไม่อัปโหลด เก็บผลไว้ที่ --out
@@ -41,7 +41,8 @@ async function video(f) {
   if (H <= W) stop(`วิดีโอต้องเป็นแนวตั้ง ไฟล์นี้ ${W}x${H}`);
   if (Math.abs(W / H - 9 / 16) > 0.02) console.warn(`เตือน: สัดส่วนไม่ใช่ 9:16 (${W}x${H})`);
   if (duration < 55 || duration > 130) console.warn(`เตือน: ตอนยาว ${duration.toFixed(0)} วินาที แผนกำหนด 1-2 นาที`);
-  const steps = LADDER.filter(([w]) => w <= W), [n, d] = v.r_frame_rate.split('/').map(Number), fps = Math.min(30, n / d);
+  // Wan 2.2 ให้ภาพกว้าง 704 จึงนับไฟล์ที่แคบกว่าขั้นไม่เกิน 10% เป็นขั้นนั้น โดยไม่ขยายภาพ
+  const steps = W < 480 ? [] : LADDER.filter(([w]) => w * 0.9 <= W).map(([w, k, c]) => [Math.min(w, W - W % 2), k, c]), [n, d] = v.r_frame_rate.split('/').map(Number), fps = Math.min(30, n / d);
   if (!steps.length) stop(`วิดีโอกว้าง ${W} พิกเซล ต้องอย่างน้อย 480`);
   renditions = [];
   for (const [w, kbps, codec] of steps) {

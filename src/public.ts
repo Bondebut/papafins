@@ -3,15 +3,16 @@ import { FILE, type Rendition, master, playlist, serve } from './media';
 
 const pick = (s: Record<string, unknown>) => ({
   slug: s.slug, title: { th: s.title_th, en: s.title_en }, genres: JSON.parse(s.genres as string), cover: `/img/${s.cover}`,
-  ai: !!s.ai_made, featured: !!s.featured, at: s.published_at, episodes: s.n });
+  ai: !!s.ai_made, featured: !!s.featured, at: s.published_at, episodes: s.n, nums: s.nums });
 
 export async function catalog(env: Env) {
   const [s, g, l] = await env.DB.batch<Record<string, unknown>>([
-    env.DB.prepare(`SELECT s.*, (SELECT count(*) FROM episodes e WHERE e.series_id=s.id AND e.live_version IS NOT NULL) n
+    env.DB.prepare(`SELECT s.*, (SELECT count(*) FROM episodes e WHERE e.series_id=s.id AND e.live_version IS NOT NULL) n,
+      (SELECT group_concat(number) FROM episodes e WHERE e.series_id=s.id AND e.live_version IS NOT NULL) nums
       FROM series s WHERE s.published_at IS NOT NULL AND n>0 ORDER BY s.pos, s.id`),
     env.DB.prepare('SELECT slug, name_th th, name_en en FROM genres ORDER BY pos'),
     env.DB.prepare('SELECT code, name_th th, name_en en, native FROM languages')]);
-  return { series: s!.results.map(r => ({ ...pick(r), synopsis: { th: r.synopsis_th, en: r.synopsis_en } })), genres: g!.results, languages: l!.results };
+  return { series: s!.results.map(r => ({ ...pick({ ...r, nums: String(r.nums).split(',').map(Number).sort((a, b) => a - b) }), synopsis: { th: r.synopsis_th, en: r.synopsis_en } })), genres: g!.results, languages: l!.results };
 }
 export async function seriesDetail(env: Env, slug: string) {
   const s = await env.DB.prepare('SELECT * FROM series WHERE slug=? AND published_at IS NOT NULL').bind(slug).first();
@@ -21,7 +22,7 @@ export async function seriesDetail(env: Env, slug: string) {
     env.DB.prepare(`SELECT t.* FROM tracks t JOIN episodes e ON e.id=t.episode_id AND e.live_version=t.version WHERE e.series_id=? AND t.status='published' ORDER BY t.lang`).bind(s.id)]);
   if (!e!.results.length) return null;
   const langs = (id: number, k: string) => t!.results.filter(x => x.episode_id === id && x.kind === k).map(x => x.lang);
-  return { ...pick({ ...s, n: e!.results.length }), synopsis: { th: s.synopsis_th, en: s.synopsis_en }, warning: { th: s.warning_th, en: s.warning_en }, orig: s.orig_lang,
+  return { ...pick({ ...s, n: e!.results.length, nums: e!.results.map(x => x.number) }), synopsis: { th: s.synopsis_th, en: s.synopsis_en }, warning: { th: s.warning_th, en: s.warning_en }, orig: s.orig_lang,
     list: e!.results.map(x => ({ id: x.id, n: x.number, title: { th: x.title_th, en: x.title_en }, dur: x.duration, base: `/media/${x.id}/${x.live_version}`, audio: langs(x.id, 'audio'), subs: langs(x.id, 'subs') })) };
 }
 export type SeriesDetail = NonNullable<Awaited<ReturnType<typeof seriesDetail>>>;

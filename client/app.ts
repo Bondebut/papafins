@@ -44,12 +44,14 @@ const blank = (title: string, tip: string, ...act: Node[]) => h('div', { class: 
 
 function home(c: Catalog) {
   if (!c.series.length) return shell('/', blank(boot.site, t('empty')));
-  const top = c.series.find(s => s.featured) ?? c.series[0]!, prog = get('progress', {});
+  const top = c.series.find(s => s.featured) ?? c.series[0]!, prog = Object.fromEntries(Object.entries(get('progress', {})).filter(([slug, p]) => c.series.find(s => s.slug === slug)?.nums.includes(p.ep)));
   const cont = Object.entries(prog).sort((a, b) => b[1].at - a[1].at).flatMap(([slug, p]) => { const s = c.series.find(x => x.slug === slug); return s ? [link(`/w/${slug}/${p.ep}`, { class: 'card' }, h('img', { src: s.cover, alt: '', width: 240, height: 360 }), h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } })), h('b', null, bi(s.title)), h('small', null, t('ep', { n: p.ep })))] : [] });
-  const p = prog[top.slug];
-  shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', null, bi(top.synopsis)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? 1}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('watch')), link('/s/' + top.slug, { class: 'btn alt' }, t('eps', { n: top.episodes }))), badge(top))),
+  // หมวดที่มีไม่ถึงสามเรื่องแสดงเป็นปุ่มอย่างเดียว ไม่งั้นปกเดิมจะซ้ำทั้งหน้า
+  const p = prog[top.slug], genres = c.genres.map(g => [g, c.series.filter(s => s.genres.includes(g.slug))] as const).filter(([, l]) => l.length);
+  shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', null, bi(top.synopsis)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? top.nums[0]}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('watch')), link('/s/' + top.slug, { class: 'btn alt' }, t('eps', { n: top.episodes }))), badge(top))),
     row(t('cont'), cont), row(t('isNew'), [...c.series].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map(s => card(s))),
-    c.genres.map(g => row(g[ui], c.series.filter(s => s.genres.includes(g.slug)).map(s => card(s)))));
+    genres.length > 0 && h('section', null, h('h2', null, t('genres')), h('div', { class: 'chips pad' }, genres.map(([g]) => link('/search?g=' + g.slug, {}, g[ui])))),
+    genres.filter(([, l]) => l.length > 2).map(([g, l]) => row(g[ui], l.map(s => card(s)))));
 }
 function search(c: Catalog) {
   const P = new URLSearchParams(location.search); let q = P.get('q') ?? '', g = P.get('g') ?? '';
@@ -91,13 +93,14 @@ async function render() {
       const e = m[3] ? s?.list.find(x => x.n === +m[3]!) : undefined;
       if (s && m[1] === 's') { title(bi(s.title)); series(s, catalog); scrollTo(0, 0); if (!catalog) { await loadCatalog(); if (my === job) series(s, catalog) } return }
       if (s && e) { root.replaceChildren(); stop = openPlayer(root, s, e, title); return }
+      if (s && m[3]) { toast(t('epGone')); return go('/s/' + s.slug, true) }
     } else if (path === '/' || path === '/search' || path === '/saved') {
       const c = await loadCatalog(); if (my !== job) return;
       title(path === '/' ? undefined : t(path === '/search' ? 'search' : 'saved')); (path === '/' ? home : path === '/search' ? search : saved)(c); scrollTo(0, 0);
       if (path === '/search' && matchMedia('(hover:hover)').matches) document.getElementById('q')?.focus(); return;
     } else if (path === '/terms' || path === '/privacy') { title(t(path === '/terms' ? 'terms' : 'privacy')); shell('', legal(path === '/terms' ? 'terms' : 'privacy')); scrollTo(0, 0); return }
-    title(t('notFound')); shell('', blank(t('notFound'), t('notFoundTip'), link('/', { class: 'btn' }, t('home'))));
-  } catch { if (my === job) shell('', blank(t('offline'), t('loadTip'), h('button', { class: 'btn', onclick: () => void render() }, t('retry')))) }
+    document.body.classList.remove('watching'); title(t('notFound')); shell('', blank(t('notFound'), t('notFoundTip'), link('/', { class: 'btn' }, t('home'))));
+  } catch { if (my !== job) return; document.body.classList.remove('watching'); shell('', blank(t('offline'), t('loadTip'), h('button', { class: 'btn', onclick: () => void render() }, t('retry')))) }
 }
 void render();
 if ('serviceWorker' in navigator) addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
