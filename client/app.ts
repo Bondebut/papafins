@@ -6,10 +6,10 @@ import type { Card, Catalog, Lang, Series } from './types';
 import { openPlayer } from './player';
 import { tiles, voices } from './parts';
 
-const boot = JSON.parse(document.getElementById('data')!.textContent!) as { site: string; catalog?: Catalog; series?: Series; notFound?: boolean };
+const boot = JSON.parse(document.getElementById('data')!.textContent!) as { site: string; catalog?: Catalog; lead?: Series; series?: Series; notFound?: boolean };
 const root = document.getElementById('app')!;
 let catalog = boot.catalog, stop: (() => void) | undefined, job = 0;
-const detail = new Map<string, Series>(); if (boot.series) detail.set(boot.series.slug, boot.series);
+const detail = new Map<string, Series>(); for (const s of [boot.lead, boot.series]) if (s) detail.set(s.slug, s);
 document.documentElement.lang = ui;
 
 const getJson = async <T>(u: string): Promise<T | null> => { const r = await fetch(u); if (r.status === 404) return null; if (!r.ok) throw Error(String(r.status)); return r.json() };
@@ -43,14 +43,15 @@ const card = (s: Card, eager = false) => link('/s/' + s.slug, { class: 'card' },
 const row = (title: string, items: Node[]) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row', tabindex: 0, role: 'group', 'aria-label': title }, items)) : null;
 const blank = (title: string, tip: string, ...act: Node[]) => h('div', { class: 'blank' }, h('h1', null, title), h('p', null, tip), ...act);
 
+const topOf = (c: Catalog) => c.series.find(s => s.featured) ?? c.series[0];
 function home(c: Catalog, full?: Series | null) {
   if (!c.series.length) return shell('/', blank(boot.site, t('empty')));
-  const top = c.series.find(s => s.featured) ?? c.series[0]!, prog = Object.fromEntries(Object.entries(get('progress', {})).filter(([slug, p]) => c.series.find(s => s.slug === slug)?.nums.includes(p.ep)));
+  const top = topOf(c)!, prog = Object.fromEntries(Object.entries(get('progress', {})).filter(([slug, p]) => c.series.find(s => s.slug === slug)?.nums.includes(p.ep)));
   const cont = Object.entries(prog).sort((a, b) => b[1].at - a[1].at).flatMap(([slug, p]) => { const s = c.series.find(x => x.slug === slug); return s ? [link(`/w/${slug}/${p.ep}`, { class: 'card' }, h('img', { src: s.cover, alt: '', width: 240, height: 360 }), h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } })), h('b', null, bi(s.title)), h('small', null, t('ep', { n: p.ep })))] : [] });
   // หมวดที่มีไม่ถึงสามเรื่องแสดงเป็นปุ่มอย่างเดียว ไม่งั้นปกเดิมจะซ้ำทั้งหน้า
   const p = prog[top.slug], genres = c.genres.map(g => [g, c.series.filter(s => s.genres.includes(g.slug))] as const).filter(([, l]) => l.length);
   shell('/', h('section', { class: 'hero' }, h('img', { src: top.cover, alt: '', fetchpriority: 'high', width: 720, height: 1080 }), h('div', null, h('h1', null, bi(top.title)), h('p', { class: 'meta' }, badge(top), top.genres.map(x => h('span', null, c.genres.find(g => g.slug === x)?.[ui]))), h('p', { class: 'hook' }, bi(top.synopsis)), full && voices(full, l => langName(l)), h('div', { class: 'acts' }, link(`/w/${top.slug}/${p?.ep ?? top.nums[0]}`, { class: 'btn' }, icon('play', 20), p ? t('contEp', { n: p.ep }) : t('startEp', { n: top.nums[0]! })), saveBtn(top.slug)))),
-    full && h('section', { class: 'strip' }, h('h2', null, t('allEps'), link('/s/' + top.slug, {}, t('details'))), tiles(full)),
+    full && h('section', { class: 'strip' }, h('h2', null, t('allEps'), link('/s/' + top.slug, {}, t('details'))), tiles(full, { row: t('allEps') })),
     row(t('cont'), cont.filter(() => c.series.length > 1)), row(t('isNew'), c.series.filter(s => s !== top).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map(s => card(s))),
     c.series.length > 1 && genres.length > 0 && h('section', null, h('h2', null, t('genres')), h('div', { class: 'chips pad' }, genres.map(([g]) => link('/search?g=' + g.slug, {}, g[ui])))),
     genres.filter(([, l]) => l.length > 2).map(([g, l]) => row(g[ui], l.map(s => card(s)))));
@@ -100,7 +101,7 @@ async function render() {
       if (s && m[3]) { toast(t('epGone')); return go('/s/' + s.slug, true) }
     } else if (path === '/' || path === '/search' || path === '/saved') {
       const c = await loadCatalog(); if (my !== job) return;
-      const lead = path === '/' ? c.series.find(s => s.featured) ?? c.series[0] : undefined; let full = lead && detail.get(lead.slug);
+      const lead = path === '/' ? topOf(c) : undefined; let full = lead && detail.get(lead.slug);
       if (lead && !full) { full = await getJson<Series>('/api/series/' + lead.slug).catch(() => null) ?? undefined; if (my !== job) return; if (full) detail.set(lead.slug, full) }
       title(path === '/' ? undefined : t(path === '/search' ? 'search' : 'saved')); path === '/' ? home(c, full) : path === '/search' ? search(c) : saved(c); scrollTo(0, 0);
       if (path === '/search' && matchMedia('(hover:hover)').matches) document.getElementById('q')?.focus(); return;

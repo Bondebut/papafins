@@ -18,7 +18,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (r) return r;
   if (!read) throw new HttpError(405, 'ใช้คำสั่งนี้ไม่ได้');
   if (path.startsWith('/api/') || path.startsWith('/media/') || path.startsWith('/img/')) throw new HttpError(404, 'ไม่พบรายการ');
-  if (['/', '/search', '/saved', '/terms', '/privacy', '/offline'].includes(path)) return page(env, url, { catalog: path === '/' || path === '/search' || path === '/saved' ? await catalog(env) : undefined });
+  if (path === '/') { const c = await catalog(env), top = c.series.find(s => s.featured) ?? c.series[0]; return page(env, url, { catalog: c, lead: top && await seriesDetail(env, String(top.slug)) || undefined }) }
+  if (['/search', '/saved', '/terms', '/privacy', '/offline'].includes(path)) return page(env, url, { catalog: path === '/search' || path === '/saved' ? await catalog(env) : undefined });
   const m = path.match(/^\/(s|w)\/([a-z0-9-]+)(?:\/(\d+))?$/);
   if (m && (m[1] === 's') === !m[3]) {
     const s = await seriesDetail(env, m[2]!), ep = m[3] ? s?.list.find(e => e.n === +m[3]!) : undefined;

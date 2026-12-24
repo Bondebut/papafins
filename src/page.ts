@@ -2,7 +2,7 @@ import type { Env } from './env';
 import { APP, ADMIN, CSS, ADMIN_CSS, FONTS } from './gen';
 import type { SeriesDetail } from './public';
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-interface Opt { admin?: boolean; status?: number; catalog?: unknown; series?: SeriesDetail; ep?: SeriesDetail['list'][number] }
+interface Opt { admin?: boolean; status?: number; catalog?: unknown; lead?: SeriesDetail; series?: SeriesDetail; ep?: SeriesDetail['list'][number] }
 
 export function page(env: Env, url: URL, o: Opt): Response {
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))), s = o.series, site = env.SITE_NAME;
@@ -10,7 +10,7 @@ export function page(env: Env, url: URL, o: Opt): Response {
   const title = o.admin ? `ทีมงาน ${site}` : s ? `${t(s.title)}${o.ep ? (th ? ` ตอนที่ ${o.ep.n}` : ` Episode ${o.ep.n}`) : ''} | ${site}` : site;
   const desc = s ? t(s.synopsis) : th ? 'ซีรีย์สั้นตอนละ 1-2 นาที เลือกภาษาเสียงได้' : 'Short series in 1-2 minute episodes, in the language you choose';
   const img = s ? url.origin + (o.ep ? o.ep.base + '/poster.jpg' : s.cover) : url.origin + '/icon-512.png';
-  const data = JSON.stringify({ site, catalog: o.catalog, series: s, notFound: o.status === 404 || undefined }).replace(/</g, '\\u003c');
+  const data = JSON.stringify({ site, catalog: o.catalog, lead: o.lead, series: s, notFound: o.status === 404 || undefined }).replace(/</g, '\\u003c');
   const html = `<!doctype html><html lang="${th ? 'th' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#1d1229">
 ${o.admin ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url.origin + url.pathname)}"><meta property="og:site_name" content="${esc(site)}"><meta property="og:type" content="${o.ep ? 'video.episode' : 'website'}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url.origin + url.pathname)}"><meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">

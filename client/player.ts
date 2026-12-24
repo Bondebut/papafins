@@ -30,7 +30,7 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
   const save = side('save', 'save', () => { toggleSave(s.slug); paintSave() }, 'b-save'), msg = h('div', { class: 'msg', hidden: true });
   const paintSave = () => { const y = isSaved(s.slug); save.replaceChildren(icon(y ? 'saved' : 'save', 26), h('span', null, t(y ? 'unsave' : 'save'))); save.setAttribute('aria-pressed', String(y)) }; paintSave();
   const stage = h('div', { class: 'stage' }, film, tap, cue,
-    h('div', { class: 'top' }, btn('back', 'back', () => back('/s/' + s.slug)), h('div', null, h('h1', null, bi(s.title)), h('p', null, sub, h('span', { class: 'tag' }, t(s.ai ? 'ai' : 'notAi')))), h('button', { class: 'rep', onclick: report }, icon('flag', 20), t('report'))),
+    h('div', { class: 'top' }, btn('back', 'back', () => back('/s/' + s.slug)), h('div', null, h('h1', null, bi(s.title)), h('p', null, sub, h('span', { class: 'tag' }, t(s.ai ? 'ai' : 'notAi')))), h('button', { class: 'flag', id: 'b-report', onclick: report }, icon('flag', 20), t('report'))),
     h('div', { class: 'side' }, h('button', { id: 'b-lang', 'aria-label': t('langs'), onclick: pickLang }, icon('sound', 26), tongue), s.list.length > 1 && h('button', { id: 'b-list', 'aria-label': t('epList'), onclick: pickEp }, icon('list', 26), epNo), save, side('share', 'share', share, 'b-share')),
     h('div', { class: 'bot' }, seek, h('div', null, pp, time, next)), upnext, msg);
   const el = h('main', { class: 'player' }, stage, panel); root.append(el);
@@ -71,13 +71,14 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
 
   // เลือกแล้วมีผลทันทีโดยแผงไม่ปิด จะได้ฟังเทียบก่อนกลับไปดู
   const groups = () => {
-    const a = choice(t('voice'), audioItems(s, ep.audio, langName), () => lang, l => { set('audio', l); lang = l; core.setLang(l); ui(); void subs(); b.paint() });
-    const b = choice(t('subs'), ['', ...ep.subs].map(id => ({ id, label: id ? langName(id) : t('off') })), () => pickedSubs(ep, lang), x => { set('subs', x); void subs() });
-    a.id = 'c-audio'; b.id = 'c-subs'; return h('div', { class: 'langs' }, h('div', null, h('h3', null, t('voice')), a), h('div', null, h('h3', null, t('subs')), b));
+    const a = choice(t('audio'), audioItems(s, ep.audio, langName), () => lang, l => { set('audio', l); lang = l; core.setLang(l); ui(); void subs(); b.paint() }, 'choice c-audio');
+    const b = choice(t('subs'), ['', ...ep.subs].map(id => ({ id, label: id ? langName(id) : t('off') })), () => pickedSubs(ep, lang), x => { set('subs', x); void subs() }, 'choice c-subs');
+    return h('div', { class: 'langs' }, h('div', null, h('h3', null, t('audio')), a), h('div', null, h('h3', null, t('subs')), b));
   };
   function pickLang() { const d = sheet(t('langs'), t('close'), groups()); d.classList.add('light'); d.addEventListener('close', wake); d.addEventListener('close', drawPanel); (d.querySelector('[aria-checked=true]') as HTMLElement)?.focus() }
-  function pickEp() { const d = sheet(t('allEps'), t('close'), tiles(s, ep.n, e => { d.close(); if (e !== ep) { keep(); go2(e) } })); d.addEventListener('close', wake); (d.querySelector('[aria-current]') as HTMLElement)?.focus() }
-  function drawPanel() { if (matchMedia('(min-width:1080px)').matches) panel.replaceChildren(h('h2', null, bi(s.title)), h('p', { class: 'soft' }, bi(s.synopsis)), groups(), h('h3', null, t('allEps')), tiles(s, ep.n, e => { if (e !== ep) { keep(); go2(e) } })) }
+  function pickEp() { const d = sheet(t('allEps'), t('close'), tiles(s, { cur: ep.n, open: e => { d.close(); jump(e) } })); d.addEventListener('close', wake); (d.querySelector('[aria-current]') as HTMLElement)?.focus() }
+  const jump = (e: Ep) => { if (e !== ep) { keep(); go2(e) } }, wide = matchMedia('(min-width:1080px),(min-width:640px) and (max-height:520px)');
+  function drawPanel() { if (wide.matches) panel.replaceChildren(h('h2', null, bi(s.title)), h('p', { class: 'soft' }, bi(s.synopsis)), groups(), h('h3', null, t('allEps')), tiles(s, { cur: ep.n, open: jump }), h('div', { class: 'also' }, h('button', { onclick: () => save.click() }, t('save')), h('button', { onclick: share }, t('share')), h('button', { onclick: report }, t('report')))) }
   async function share() {
     const url = `${location.origin}/w/${s.slug}/${ep.n}`, data = { title: `${bi(s.title)} ${t('ep', { n: ep.n })}`, url };
     if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share(data) } catch (e) { if ((e as Error).name === 'AbortError') return }
@@ -100,7 +101,7 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
   on(video, 'playing', () => { stage.classList.remove('wait'); poster.hidden = true; if (!counted) { counted = true; event('play', ep, lang) } });
   on(video, 'pause', () => { if (want && !video.ended && !video.seeking && video.readyState > 2 && document.hidden) pause() });
   on(video, 'ended', () => { event('complete', ep, lang); const n = at(1); if (n) { set('progress', { ...get('progress', {}), [s.slug]: { ep: n.n, t: 0, d: n.dur, at: Date.now() } }); go2(n) } else { want = false; ui(); const p = { ...get('progress', {}) }; delete p[s.slug]; set('progress', p); failed = true; poster.hidden = false; stage.classList.remove('idle'); say(t('done'), undefined, ['again', () => { failed = false; poster.hidden = true; say(); video.currentTime = 0; play() }], ['toList', () => go('/s/' + s.slug)], ['others', () => go('/')]) } });
-  on(document, 'visibilitychange', () => { if (document.hidden && want) pause() }); on(window, 'pagehide', () => keep());
+  on(wide, 'change', drawPanel); on(document, 'visibilitychange', () => { if (document.hidden && want) pause() }); on(window, 'pagehide', () => keep());
   // ภาพค้างทั้งที่มีข้อมูลพอ: เปิดตอนนี้ใหม่จากจุดเดิม
   let lastT = -1, stuck = 0;
   const saver = setInterval(() => { if (!want) { stuck = 0; return } keep(); const n = video.currentTime; stuck = n === lastT && !video.seeking && video.readyState > 2 ? stuck + 1 : 0; lastT = n; if (stuck >= 2) { stuck = 0; fatal() } }, 3000);

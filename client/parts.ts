@@ -19,9 +19,9 @@ export const voices = (s: Series, name: (c: string) => string, then: () => void 
   const all = audioItems(s, s.list.flatMap(e => e.audio), name), has = all.map(x => x.id);
   return all.length > 1 ? h('div', { class: 'voice' }, h('span', { class: 'soft' }, t('listen')), choice(t('listen'), all, () => { const w = get('audio', s.orig); return has.includes(w) ? w : s.orig }, id => { set('audio', id); then() })) : null;
 };
-export function tiles(s: Series, cur?: number, open?: (e: Ep) => void) {
+export function tiles(s: Series, { cur, open, row }: { cur?: number; open?: (e: Ep) => void; row?: string } = {}) {
   const p = get('progress', {})[s.slug];
-  return h('ol', { class: 'tiles' }, s.list.map(e => h('li', null, h('a', { href: `/w/${s.slug}/${e.n}`, 'aria-current': e.n === cur ? 'true' : null, onclick: open && ((ev: Event) => { ev.preventDefault(); open(e) }) },
-    h('span', { class: 'still' }, h('img', { src: e.base + '/poster.jpg', alt: '', width: 180, height: 240, loading: 'lazy' }), h('small', null, e.n === cur ? t('nowOn') : mmss(e.dur)), p?.ep === e.n && p.t > 1 && h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } }))),
+  return h('ol', { class: row ? 'tiles row' : 'tiles' }, s.list.map(e => h('li', null, h('a', { href: `/w/${s.slug}/${e.n}`, 'aria-current': e.n === cur ? 'true' : null, onclick: open && ((ev: Event) => { ev.preventDefault(); open(e) }) },
+    h('span', { class: 'still' }, h('img', { src: e.base + '/poster.jpg', alt: '', width: 180, height: 240, loading: 'lazy' }), h('small', null, e.n === cur ? t('nowOn') : mmss(e.dur)), e.n !== cur && p?.ep === e.n && p.t > 1 && h('span', { class: 'prog' }, h('i', { style: { width: Math.min(100, p.t / p.d * 100) + '%' } }))),
     h('b', null, t('ep', { n: e.n })), bi(e.title) && h('span', { class: 'soft' }, bi(e.title))))));
 }

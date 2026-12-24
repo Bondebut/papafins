@@ -3,8 +3,12 @@ import { Ear } from '../ear';
 import AxeBuilder from '@axe-core/playwright';
 const time = (p: Page) => p.evaluate(() => document.querySelector('video')!.currentTime);
 const wake = async (p: Page) => { await p.keyboard.press('Shift') };
-async function watch(p: Page, n = 1, slug = 'tone') { await p.goto('/s/' + slug); await p.locator('.eps a').nth(n - 1).click(); await expect.poll(() => time(p), { timeout: 10_000 }).toBeGreaterThan(0.3) }
-async function pick(p: Page, btn: string, id: string) { await wake(p); await p.click(btn); await p.click(`dialog [data-id="${id}"]`); await expect(p.locator('dialog')).toHaveCount(0) }
+async function watch(p: Page, n = 1, slug = 'tone') { await p.goto('/s/' + slug); await p.locator('.tiles a').nth(n - 1).click(); await expect.poll(() => time(p), { timeout: 10_000 }).toBeGreaterThan(0.3) }
+// จอคอมมีตัวเลือกภาษาข้างวิดีโอตลอด จอมือถือเปิดเป็นแผง
+async function pick(p: Page, kind: 'audio' | 'subs', id: string) {
+  const at = (box: string) => p.locator(`${box} .c-${kind} [data-id="${id}"]`); if (await p.locator('.panel').isVisible()) { await at('.panel').click(); return expect(at('.panel')).toHaveAttribute('aria-checked', 'true') }
+  await wake(p); await p.click('#b-lang'); await at('dialog').click(); await expect(at('dialog')).toHaveAttribute('aria-checked', 'true'); await p.keyboard.press('Escape'); await expect(p.locator('dialog')).toHaveCount(0);
+}
 // อ่านภาษาและเวลาจากเสียงที่ออกจริง ไม่ใช่จากป้ายบนหน้าจอ
 const listen = (p: Page) => p.evaluate(async () => {
   const w = window as any, v = document.querySelector('video')!; if (!w.an) { const c = new AudioContext(); await c.resume(); w.an = c.createAnalyser(); w.an.fftSize = 4096; w.an.smoothingTimeConstant = 0; c.createMediaElementSource(v).connect(w.an); w.an.connect(c.destination); await new Promise(r => setTimeout(r, 400)) }
@@ -25,7 +29,7 @@ test('V2 ค้นหาไทย อังกฤษ และหมวดหม
   await expect(page.getByText('ไม่พบเรื่องที่ตรงกับ')).toBeVisible(); await q.fill(''); await page.getByRole('button', { name: 'ตลก' }).click(); await expect(c).toHaveCount(1); await page.reload(); await expect(c).toHaveCount(1);
 });
 test('V3 V12 หน้าซีรีย์และป้าย AI', async ({ page }) => {
-  await page.goto('/s/tone'); await expect(page.getByText('มีเสียงดัง')).toBeVisible(); await expect(page.locator('.eps li')).toHaveCount(3); await expect(page.locator('dl')).toContainText('อังกฤษ, ไทย'); await expect(page.locator('main .tag')).toHaveText('สร้างด้วย AI');
+  await page.goto('/s/tone'); await expect(page.getByText('มีเสียงดัง')).toBeVisible(); await expect(page.locator('.tiles li')).toHaveCount(3); await expect(page.locator('dl')).toContainText('อังกฤษ, ไทย'); await expect(page.locator('main .tag')).toHaveText('สร้างด้วย AI');
   await page.goto('/s/laugh'); await expect(page.locator('main .tag')).toHaveText('ภาพตัวอย่าง'); await page.goto('/w/tone/1'); await expect(page.locator('.top .tag')).toHaveText('สร้างด้วย AI');
 });
 test('V4 ปัด เลื่อน และเล่นต่อเอง', async ({ page }) => {
@@ -40,17 +44,30 @@ test('V5 T2 สลับภาษา 20 ครั้ง ถูกภาษาแ
   test.setTimeout(120_000); await watch(page); const off: number[] = [], ear = browserName === 'webkit' ? new Ear() : undefined, hear = () => ear ? ear.hear(page) : listen(page);
   for (let i = 0; i < 20; i++) {
     const l = i % 2 ? 'en' : 'th'; if (await time(page) > 17) await page.locator('[type=range]').evaluate((e: HTMLInputElement) => { e.value = '1'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')) });
-    await pick(page, '#b-audio', l); await expect.poll(async () => (await hear()).lang, { timeout: 5000, message: `ครั้งที่ ${i + 1}` }).toBe(l); await page.waitForTimeout(250); const r = await hear(); expect(r.lang).toBe(l); off.push(r.off);
+    await pick(page, 'audio', l); await expect.poll(async () => (await hear()).lang, { timeout: 5000, message: `ครั้งที่ ${i + 1}` }).toBe(l); await page.waitForTimeout(250); const r = await hear(); expect(r.lang).toBe(l); off.push(r.off);
   }
   ear?.stop(); const worst = Math.max(...off.map(Math.abs)); console.log(`${browserName}: เสียงคลาดมากสุด ${worst.toFixed(3)} วินาที`); expect(worst).toBeLessThanOrEqual(0.2);
 });
 test('V5 จำภาษา และแจ้งเมื่อตอนนั้นไม่มีภาษาที่เลือก', async ({ page }) => {
-  await watch(page); await pick(page, '#b-audio', 'th'); await page.reload(); await expect(page.locator('.cur')).toHaveText('เสียง ไทย');
-  await watch(page, 3); await expect(page.getByText('ยังไม่มีเสียงไทย')).toBeVisible(); await expect(page.locator('.cur')).toHaveText('เสียง อังกฤษ');
+  await watch(page); await pick(page, 'audio', 'th'); await page.reload(); await expect(page.locator('#b-lang')).toHaveText('ไทย');
+  await watch(page, 3); await expect(page.getByText('ยังไม่มีเสียงไทย')).toBeVisible(); await expect(page.locator('#b-lang')).toHaveText('อังกฤษ');
 });
 test('V6 คำบรรยายแยกจากเสียง', async ({ page }) => {
-  await watch(page); const c = page.locator('.cue'); await expect(c).toBeHidden(); await pick(page, '#b-subs', 'th'); await expect(c).toHaveText('สวัสดีครับ'); await expect(page.locator('.cur')).toHaveText('เสียง อังกฤษ');
-  await pick(page, '#b-subs', 'en'); await expect(c).toHaveText('Hello there'); await pick(page, '#b-subs', ''); await expect(c).toBeHidden();
+  await watch(page); const c = page.locator('.cue'); await expect(c).toHaveText('สวัสดีครับ'); await pick(page, 'subs', ''); await expect(c).toBeHidden(); await pick(page, 'subs', 'th'); await expect(c).toHaveText('สวัสดีครับ'); await expect(page.locator('#b-lang')).toHaveText('อังกฤษ');
+  await pick(page, 'subs', 'en'); await expect(c).toHaveText('Hello there');
+});
+test('V6 คำบรรยายเปิดเองเมื่อเสียงไม่ใช่ภาษาของหน้าจอ และจำที่ผู้ชมปิด', async ({ page }) => {
+  await watch(page); const c = page.locator('.cue'); await expect(c).toHaveText('สวัสดีครับ'); await pick(page, 'audio', 'th'); await expect(c).toBeHidden(); await pick(page, 'audio', 'en'); await expect(c).toHaveText('สวัสดีครับ');
+  await pick(page, 'subs', ''); await watch(page, 2); await expect(c).toBeHidden();
+});
+test('V5 เลือกเสียงจากหน้าแรกก่อนกดดู', async ({ page }) => {
+  await page.goto('/'); const v = page.locator('.hero .choice'); await expect(v.locator('[aria-checked=true]')).toContainText('อังกฤษ'); await v.locator('[data-id=th]').click(); await expect(v.locator('[data-id=th]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.strip li')).toHaveCount(3); await page.locator('.strip a[href="/w/tone/2"]').click(); await expect(page.locator('.player')).toHaveAttribute('data-ep', '2'); await expect(page.locator('#b-lang')).toHaveText('ไทย'); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
+});
+test('V4 เลือกตอนโดยไม่ออกจากวิดีโอ และบอกตอนถัดไปเมื่อใกล้จบ', async ({ page }) => {
+  await watch(page); const wide = await page.locator('.panel').isVisible(), box = wide ? page.locator('.panel') : page.locator('dialog'); if (!wide) { await wake(page); await page.click('#b-list') }
+  await expect(box.locator('[aria-current]')).toContainText('ตอนที่ 1'); await box.locator('a[href$="/2"]').click(); await expect(page.locator('.player')).toHaveAttribute('data-ep', '2'); await expect(page.locator('dialog')).toHaveCount(0); expect(page.url()).toContain('/w/tone/2'); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
+  await page.locator('[type=range]').evaluate((e: HTMLInputElement) => { e.value = '18.5'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')) }); await wake(page); await expect(page.locator('.next')).toHaveText('ตอนถัดไป: ตอนที่ 3'); await page.locator('.next').click(); await expect(page.locator('.player')).toHaveAttribute('data-ep', '3'); await expect(page.locator('.next')).toBeHidden();
 });
 test('V7 ดูต่อจากที่ค้าง', async ({ page }) => {
   await watch(page, 2); await page.locator('[type=range]').evaluate((e: HTMLInputElement) => { e.value = '12'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')) }); await expect.poll(() => time(page)).toBeGreaterThan(12.2);
@@ -85,11 +102,14 @@ test.describe('เครือข่ายมีปัญหา', () => {
   // WebKit ไม่ให้ page.route เห็นคำขอที่ผ่าน service worker
   test.use({ serviceWorkers: 'block' });
   test('กู้คืนเมื่อเล่นไม่ได้', async ({ page }) => {
-  await page.route('**/master.m3u8', r => r.fulfill({ status: 503, body: '' })); await page.goto('/s/tone'); await page.locator('.eps a').first().click(); await expect(page.getByText('เล่นตอนนี้ไม่ได้')).toBeVisible({ timeout: 15_000 }); await page.locator('.msg').getByRole('button', { name: 'แจ้งปัญหา' }).click(); await expect(page.getByLabel('เล่นไม่ได้หรือกระตุก')).toBeChecked(); await page.keyboard.press('Escape'); await page.unroute('**/master.m3u8'); await page.getByRole('button', { name: 'ลองใหม่' }).click(); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
+  await page.route('**/master.m3u8', r => r.fulfill({ status: 503, body: '' })); await page.goto('/s/tone'); await page.locator('.tiles a').first().click(); await expect(page.getByText('เล่นตอนนี้ไม่ได้')).toBeVisible({ timeout: 15_000 }); await page.locator('.msg').getByRole('button', { name: 'แจ้งปัญหา' }).click(); await expect(page.getByLabel('เล่นไม่ได้หรือกระตุก')).toBeChecked(); await page.keyboard.press('Escape'); await page.unroute('**/master.m3u8'); await page.getByRole('button', { name: 'ลองใหม่' }).click(); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
 });
 });
 test('T7 คีย์บอร์ดและ WCAG AA', async ({ page }) => {
   for (const u of ['/', '/search', '/s/tone', '/saved', '/privacy', '/w/tone/1', '/admin', '/admin#stats']) { await page.goto('about:blank'); await page.goto(u); await page.waitForTimeout(500); const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze(); expect(r.violations.map(v => `${u} ${v.id} ${v.nodes[0]!.html}`)).toEqual([]) }
+  await page.goto('/w/tone/1'); await page.waitForTimeout(300); const wide = await page.locator('.panel').isVisible(), clean = async (n: string) => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map(v => `${n} ${v.id} ${v.nodes[0]!.html}`)).toEqual([]);
+  if (!wide) for (const b of ['#b-lang', '#b-list']) { await wake(page); await page.click(b); await clean(b); await page.keyboard.press('Escape') }
   await page.goto('/w/tone/1'); await page.keyboard.press('k'); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.2); await page.keyboard.press('ArrowDown'); await expect(page.locator('.player')).toHaveAttribute('data-ep', '2');
-  await page.locator('#b-audio').focus(); await page.keyboard.press('Enter'); await expect(page.locator('dialog [aria-checked=true]')).toBeFocused(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(page.locator('.cur')).toHaveText('เสียง ไทย'); await page.keyboard.press('Escape'); await expect(page.locator('.series')).toBeVisible();
+  if (wide) await page.locator('.panel .c-audio [aria-checked=true]').focus(); else { await page.locator('#b-lang').focus(); await page.keyboard.press('Enter'); await expect(page.locator('dialog .c-audio [aria-checked=true]')).toBeFocused() }
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(page.locator('#b-lang')).toHaveText('ไทย'); if (!wide) { await page.keyboard.press('Escape'); await expect(page.locator('dialog')).toHaveCount(0) } await page.keyboard.press('Escape'); await expect(page.locator('.series')).toBeVisible();
 });
