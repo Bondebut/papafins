@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const HELP = `วิธีใช้
@@ -23,10 +23,12 @@ const run = (cmd, args) => new Promise((ok, no) => { const p = spawn(cmd, args, 
 const probe = async f => JSON.parse(await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,r_frame_rate:stream_side_data=rotation', '-of', 'json', f]));
 const pairs = (list, what) => list.map(x => { const m = x.match(/^([a-z]{2,3}(?:-[a-z]{2,4})?)=(.+)$/); if (!m) stop(`${what} ต้องเป็นรูปแบบ ภาษา=ไฟล์ เช่น th=ep1.wav`); return [m[1], m[2]] });
 const audio = pairs(a.audio, '--audio'), subs = pairs(a.subs, '--subs'), SEG = 4;
-const hls = dir => ['-f', 'hls', '-hls_time', String(SEG), '-hls_playlist_type', 'vod', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', join(dir, 's%d.m4s'), join(dir, 'index.m3u8')];
+// ffmpeg หาโฟลเดอร์ของ init.mp4 จาก / เท่านั้น จึงต้องไม่ส่ง \ ของ Windows ให้
+const slash = p => p.replaceAll('\\', '/');
+const hls = dir => ['-f', 'hls', '-hls_time', String(SEG), '-hls_playlist_type', 'vod', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', slash(join(dir, 's%d.m4s')), slash(join(dir, 'index.m3u8'))];
 const { mkdir } = await import('node:fs/promises');
 
-const out = a.out ?? await mkdtemp(join(tmpdir(), 'episode-'));
+const out = a.out ? resolve(a.out) : await mkdtemp(join(tmpdir(), 'episode-'));
 await mkdir(out, { recursive: true });
 if ((await readdir(out)).length) stop(`โฟลเดอร์ ${out} ไม่ว่าง`);
 
@@ -95,7 +97,7 @@ if (a['dry-run']) { await writeFile(join(out, 'episode.json'), JSON.stringify({ 
 
 if (a.video) ({ version } = await api('POST', `/api/episodes/${ep.id}/version`, { duration, renditions, ai_tool: a['ai-tool'] }));
 const files = (await readdir(out, { recursive: true, withFileTypes: true })).filter(f => f.isFile()).map(f => join(f.parentPath, f.name)); let i = 0, done = 0;
-await Promise.all(Array.from({ length: 6 }, async () => { while (i < files.length) { const f = files[i++], rel = f.slice(out.length + 1).replaceAll('\\', '/'); await api('PUT', `/api/upload/${ep.id}/${version}/${rel}`, null, await readFile(f)); if (++done % 20 === 0 || done === files.length) console.log(`อัปโหลด ${done}/${files.length}`) } }));
+await Promise.all(Array.from({ length: 6 }, async () => { while (i < files.length) { const f = files[i++], rel = slash(relative(out, f)); await api('PUT', `/api/upload/${ep.id}/${version}/${rel}`, null, await readFile(f)); if (++done % 20 === 0 || done === files.length) console.log(`อัปโหลด ${done}/${files.length}`) } }));
 for (const [kind, list] of [['audio', audio], ['subs', subs]]) for (const [lang] of list) await api('POST', `/api/episodes/${ep.id}/tracks`, { version, kind, lang, tool: a.tool });
 if (!a.out) await rm(out, { recursive: true, force: true });
 console.log(`เสร็จ ตอนที่ ${a.episode} ชุดที่ ${version} รอตรวจในหน้าทีมงาน ${site}/admin`);

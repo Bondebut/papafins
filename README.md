@@ -15,6 +15,17 @@ npm run seed         # อีกหน้าต่าง ใส่ซีรี�
 
 `DEV_ADMIN_EMAIL` ใน `.dev.vars` เปิดหน้าทีมงานโดยไม่ต้องล็อกอิน และมีผลเฉพาะที่ localhost อย่าตั้งค่านี้บนระบบจริง
 
+### บน Windows
+
+ไม่ต้องมีบัญชี Cloudflare ไม่ต้องมีโดเมน ทุกอย่างอยู่ในเครื่องนี้
+
+1. ติดตั้งครั้งเดียว ใน PowerShell: `winget install OpenJS.NodeJS.LTS` และ `winget install Gyan.FFmpeg` แล้วเปิดหน้าต่างใหม่
+2. ดับเบิลคลิก `start-windows.cmd` ครั้งแรกจะติดตั้งส่วนประกอบเอง รอจนเห็น `Ready on http://localhost:8787`
+3. เปิด http://localhost:8787 หน้าทีมงานอยู่ที่ http://localhost:8787/admin
+4. อยากได้ซีรีย์ตัวอย่าง ให้เปิดอีกหน้าต่างในโฟลเดอร์นี้แล้วสั่ง `node seed/seed.mjs` ครั้งเดียว
+
+ปิดหน้าต่างเพื่อหยุด ซีรีย์ที่เพิ่มไว้อยู่ใน `.wrangler\state` อย่าลบ และคัดลอกโฟลเดอร์นี้เก็บไว้เป็นไฟล์สำรองตอนปิดระบบแล้ว (`npm run backup` เก็บเฉพาะฐานข้อมูล ไม่รวมวิดีโอ) คำสั่งเพิ่มตอนด้านล่างให้พิมพ์บรรทัดเดียว และใช้ `node tools/prepare.mjs` แทน `npm run prepare-episode --`
+
 ## เพิ่มตอนใหม่
 
 1. สร้างซีรีย์และใส่ภาพปกใน `/admin`
@@ -59,7 +70,7 @@ npm run seed         # อีกหน้าต่าง ใส่ซีรี�
 | `npm run test:load` | ผู้ชมจำลอง 200 คน |
 | `npm run test:ops` | กู้ฐานข้อมูลและแจ้งเตือน |
 
-สามคำสั่งหลังใช้ข้อมูลจาก `npm run seed` ข้อทดสอบเสียงบน Firefox และ WebKit ใช้ PulseAudio บน Linux
+สามคำสั่งหลังใช้ข้อมูลจาก `npm run seed` ข้อทดสอบเสียงบน Firefox และ WebKit ใช้ PulseAudio ชุดทดสอบเบราว์เซอร์และ `test:ops` จึงรันบน Linux
 
 ## สื่อตัวอย่าง
 
