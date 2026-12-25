@@ -15,6 +15,7 @@ try {
     const at = () => p.evaluate(() => document.querySelector('video')?.currentTime ?? 0), until = async (f, ms = 10_000) => { for (const z = Date.now() + ms; Date.now() < z; await p.waitForTimeout(100)) if (await f()) return true; return false };
     const seek = t => p.locator('[type=range]').evaluate((e, t) => { e.value = t; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')) }, t), pick = (kind, id) => p.click(`.panel .c-${kind} [data-id="${id}"]`);
     for (const [i, e] of s.list.entries()) {
+      if (e.lock) { await p.goto(`${U}/w/${slug}/${e.n}`); const f = await fetch(U + e.base + '/master.m3u8'); say(f.status === 403 && await until(() => p.locator('.msg h2').isVisible()), `${s.title.th} ตอนที่ ${e.n} ล็อกไว้สำหรับสมาชิก`); continue }
       const name = `${s.title.th} ตอนที่ ${e.n}`; await p.goto(`${U}/s/${slug}`); await p.locator('.tiles a').nth(i).click(); say(await until(async () => await at() > 0.5), `${name} เริ่มเล่น`);
       await p.evaluate(async () => { const v = document.querySelector('video'), c = new AudioContext({ sampleRate: 48000 }); await c.resume(); const g = c.createScriptProcessor(4096, 2, 1); window.rec = []; g.onaudioprocess = e => { const L = e.inputBuffer.getChannelData(0), o = []; for (let i = 0; i + 5 < 4096; i += 6) o.push((L[i] + L[i + 1] + L[i + 2] + L[i + 3] + L[i + 4] + L[i + 5]) / 6); window.rec.push({ t: v.currentTime, o }) }; c.createMediaElementSource(v).connect(g); g.connect(c.destination) });
       const tracks = Object.fromEntries(e.audio.map(l => [l, pcm(`${e.base}/a-${l}/index.m3u8`)])), vtt = e.subs.length ? await (await fetch(`${U}${e.base}/s-${e.subs[0]}.vtt`)).text() : '', cues = [...vtt.matchAll(/([\d:.]+) --> /g)].map(m => sec(m[1])).filter(t => t < e.dur - 8);
@@ -27,7 +28,7 @@ try {
       }
       for (const l of e.subs) { await pick('subs', l); await seek((cues[1] ?? 5) + 0.2); say(await until(() => p.locator('.cue').isVisible(), 5000), `${name} คำบรรยาย ${l}: ${await p.locator('.cue').textContent()}`); await p.screenshot({ path: `${OUT}${slug}-${e.n}-${l}.png` }) }
       await pick('subs', ''); console.log('       ความละเอียดที่เล่น', await p.evaluate(() => document.querySelector('video').videoWidth)); await seek(e.dur - 1.5); const next = s.list[i + 1];
-      say(next ? await until(async () => await p.locator('.player').getAttribute('data-ep') === String(next.n) && await at() > 0.3) : await until(() => p.getByText('จบตอนล่าสุดแล้ว').isVisible()), `${name} ${next ? 'เล่นตอนถัดไปเอง' : 'ดูจบเรื่อง'}`);
+      say(next?.lock ? await until(() => p.locator('.msg h2').isVisible()) : next ? await until(async () => await p.locator('.player').getAttribute('data-ep') === String(next.n) && await at() > 0.3) : await until(() => p.getByText('จบตอนล่าสุดแล้ว').isVisible()), `${name} ${next?.lock ? 'ตอนถัดไปบอกว่าสำหรับสมาชิก' : next ? 'เล่นตอนถัดไปเอง' : 'ดูจบเรื่อง'}`);
     }
     say(!errs.length, `${s.title.th} ไม่มีข้อผิดพลาดในหน้าเว็บ ${errs.join(' ')}`); await p.goto(U + '/'); await p.waitForTimeout(600); await p.screenshot({ path: OUT + 'home.png' }); await p.context().close();
   }

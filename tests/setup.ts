@@ -22,5 +22,11 @@ export default async function () {
   if (!existsSync(DIR + 'v.mp4')) ff('-f', 'lavfi', '-i', `testsrc2=s=720x1280:r=30:d=${DUR}`, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', DIR + 'v.mp4');
   for (const [l, f] of [['en', 300], ['th', 600]] as const) if (!existsSync(DIR + l + '.wav')) ff('-f', 'lavfi', '-i', `aevalsrc='0.3*sin(2*PI*${f}*t)+0.3*sin(2*PI*(1000*t+75*t*t))':s=48000:d=${DUR}`, DIR + l + '.wav');
   writeFileSync(DIR + 'en.srt', '1\n00:00:00,000 --> 00:00:20,000\nHello <b>there</b>\n'); writeFileSync(DIR + 'th.srt', '1\r\n00:00:00,000 --> 00:00:20,000\r\nสวัสดีครับ\r\n');
-  await Promise.all([make('tone', 'เรื่องทดสอบ', 'Tone Test', [['en', 'th'], ['en', 'th'], ['en']], { featured: true, warning_th: 'มีเสียงดัง', warning_en: 'Loud sounds' }), make('laugh', 'หัวเราะ', 'Laugh Out', [['en']], { genres: ['comedy'], ai_made: false })]);
+  await Promise.all([make('tone', 'เรื่องทดสอบ', 'Tone Test', [['en', 'th'], ['en', 'th'], ['en']], { featured: true, free_eps: 99, warning_th: 'มีเสียงดัง', warning_en: 'Loud sounds' }), make('laugh', 'หัวเราะ', 'Laugh Out', [['en']], { genres: ['comedy'], ai_made: false, free_eps: 99 }), make('gate', 'หลังประตู', 'Behind the Gate', [['en', 'th'], ['en', 'th'], ['en']], { genres: ['drama'] })]);
+  // ยังไม่มีแพ็กเกจที่เปิดขาย ทุกตอนต้องฟรี เปิดขายแล้วล็อกทันที ปิดขายแล้วกลับมาฟรี
+  const two = (await (await fetch(SITE + '/api/series/gate')).json() as any).list[1], state = async () => [(await fetch(SITE + two.base + '/master.m3u8')).status, !!(await (await fetch(SITE + '/api/series/gate')).json() as any).list[1].lock].join();
+  const must = async (want: string, when: string) => { const got = await state(); if (got !== want) throw Error(`${when}: ได้ ${got} ต้องเป็น ${want}`) };
+  await must('200,false', 'ยังไม่มีแพ็กเกจ'); const { id } = await api('POST', '/plans', { name_th: 'รายเดือน', name_en: 'Monthly', price: 99, months: 1 }); await must('200,false', 'แพ็กเกจยังไม่เปิดขาย');
+  await api('PATCH', '/plans/' + id, { active: true }); await must('403,true', 'เปิดขาย'); await api('PATCH', '/plans/' + id, { active: false }); await must('200,false', 'ปิดขาย'); await api('PATCH', '/plans/' + id, { active: true });
+  await api('POST', '/plans', { name_th: 'ราย 3 เดือน', name_en: '3 months', price: 249, months: 3, active: true }); await must('403,true', 'เปิดขายสองแพ็กเกจ');
 }

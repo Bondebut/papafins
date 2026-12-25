@@ -1,6 +1,7 @@
 import { type Env, HttpError, body, int, json, str } from './env';
 import { FILE, copyAll, playlist, removeAll, serve, typeOf } from './media';
 import { masterFor } from './public';
+import { memberAdmin } from './admin-members';
 
 type Row = Record<string, any>;
 const LANG = /^[a-z]{2,3}(-[a-z]{2,4})?$/, now = `strftime('%Y-%m-%dT%H:%M:%SZ','now')`;
@@ -21,6 +22,7 @@ async function seriesFields(env: Env, b: Row) {
   for (const k of ['warning_th', 'warning_en']) if (k in b) f[k] = str(b[k], 300);
   for (const k of ['ai_made', 'featured']) if (k in b) f[k] = b[k] ? 1 : 0;
   if ('orig_lang' in b) f.orig_lang = lang(b.orig_lang);
+  if ('free_eps' in b) { f.free_eps = Number(b.free_eps); if (!Number.isInteger(f.free_eps) || f.free_eps < 0 || f.free_eps > 9999) throw new HttpError(400, 'จำนวนตอนฟรีต้องเป็น 0 ขึ้นไป') }
   if ('genres' in b) {
     const ok = new Set((await env.DB.prepare('SELECT slug FROM genres').all<Row>()).results.map(x => x.slug));
     if (!Array.isArray(b.genres) || b.genres.some(x => !ok.has(x))) throw new HttpError(400, 'หมวดหมู่ไม่ถูกต้อง');
@@ -194,5 +196,6 @@ export async function adminApi(req: Request, env: Env, path: string, who: string
   }
   if (is('GET', /^\/api\/reports$/)) return json((await env.DB.prepare(`SELECT r.*, s.title_th, s.title_en, s.slug, e.number FROM reports r JOIN episodes e ON e.id=r.episode_id JOIN series s ON s.id=e.series_id ORDER BY r.status='done', r.id DESC LIMIT 200`).all()).results);
   if (is('PATCH', /^\/api\/reports\/(\d+)$/)) { const st = String((await body(req)).status); if (st !== 'open' && st !== 'done') throw new HttpError(400, 'สถานะไม่ถูกต้อง'); await env.DB.prepare('UPDATE reports SET status=? WHERE id=?').bind(st, +m![1]!).run(); return json({ ok: true }) }
+  const r = await memberAdmin(req, env, p, who); if (r) return r;
   throw new HttpError(404, 'ไม่พบคำสั่งนี้');
 }

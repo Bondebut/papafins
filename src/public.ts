@@ -1,4 +1,5 @@
 import { type Env, HttpError, body, int, json, str } from './env';
+import { locked, requireMember } from './members';
 import { FILE, type Rendition, master, playlist, serve } from './media';
 
 const pick = (s: Record<string, unknown>) => ({
@@ -15,7 +16,7 @@ export async function catalog(env: Env) {
   return { series: s!.results.map(r => ({ ...pick({ ...r, nums: String(r.nums).split(',').map(Number).sort((a, b) => a - b) }), synopsis: { th: r.synopsis_th, en: r.synopsis_en } })), genres: g!.results, languages: l!.results };
 }
 export async function seriesDetail(env: Env, slug: string) {
-  const s = await env.DB.prepare('SELECT * FROM series WHERE slug=? AND published_at IS NOT NULL').bind(slug).first();
+  const s = await env.DB.prepare('SELECT *, EXISTS(SELECT 1 FROM plans WHERE active=1) sell FROM series WHERE slug=? AND published_at IS NOT NULL').bind(slug).first();
   if (!s) return null;
   const [e, t] = await env.DB.batch<Record<string, any>>([
     env.DB.prepare(`SELECT e.*, v.duration FROM episodes e JOIN versions v ON v.episode_id=e.id AND v.version=e.live_version WHERE series_id=? ORDER BY number`).bind(s.id),
@@ -23,7 +24,7 @@ export async function seriesDetail(env: Env, slug: string) {
   if (!e!.results.length) return null;
   const langs = (id: number, k: string) => t!.results.filter(x => x.episode_id === id && x.kind === k).map(x => x.lang);
   return { ...pick({ ...s, n: e!.results.length, nums: e!.results.map(x => x.number) }), synopsis: { th: s.synopsis_th, en: s.synopsis_en }, warning: { th: s.warning_th, en: s.warning_en }, orig: s.orig_lang,
-    list: e!.results.map(x => ({ id: x.id, n: x.number, title: { th: x.title_th, en: x.title_en }, dur: x.duration, base: `/media/${x.id}/${x.live_version}`, audio: langs(x.id, 'audio'), subs: langs(x.id, 'subs') })) };
+    list: e!.results.map(x => ({ id: x.id, n: x.number, title: { th: x.title_th, en: x.title_en }, lock: (!!s.sell && x.number > Number(s.free_eps)) || undefined, dur: x.duration, base: `/media/${x.id}/${x.live_version}`, audio: langs(x.id, 'audio'), subs: langs(x.id, 'subs') })) };
 }
 export type SeriesDetail = NonNullable<Awaited<ReturnType<typeof seriesDetail>>>;
 
@@ -46,9 +47,12 @@ export async function publicApi(req: Request, env: Env, path: string): Promise<R
   let m: RegExpMatchArray | null;
   const ip = req.headers.get('cf-connecting-ip') ?? 'local', read = req.method === 'GET' || req.method === 'HEAD';
   if (read && (m = path.match(/^\/media\/(\d+)\/(\d+)\/(.+)$/))) {
+    // ล็อกที่ไฟล์ด้วย ไม่ใช่แค่หน้าเว็บ เปิดให้ทุกคนเฉพาะภาพตัวอย่าง
+    const lock = m[3] !== 'poster.jpg' && await locked(env, +m[1]!); if (lock) await requireMember(req, env);
     if (m[3] === 'master.m3u8') { const t = await masterFor(env, +m[1]!, +m[2]!, true); if (!t) throw new HttpError(404, 'ไม่พบไฟล์'); return playlist(t) }
     if (!FILE.test(m[3]!)) throw new HttpError(404, 'ไม่พบไฟล์');
-    return serve(env.PUB, path.slice(7), req, m[3]!.endsWith('.vtt') ? 'no-cache' : 'public, max-age=86400');
+    const r = await serve(env.PUB, path.slice(7), req, m[3]!.endsWith('.vtt') ? 'no-cache' : lock ? 'private, max-age=86400' : 'public, max-age=86400');
+    if (lock) r.headers.set('vary', 'cookie'); return r;
   }
   if (read && (m = path.match(/^\/img\/([\w-]+\.jpg)$/))) {
     if (!await env.DB.prepare('SELECT 1 FROM series WHERE cover=? AND published_at IS NOT NULL').bind(m[1]).first()) throw new HttpError(404, 'ไม่พบไฟล์');

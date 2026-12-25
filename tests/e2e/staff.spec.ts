@@ -14,7 +14,7 @@ test('T6 คำขอจากเว็บอื่นและข้อมู�
 });
 test('A2 A3 A4 A5 A6 งานทีมงานครบวงจร', async ({ page, request, browserName }) => {
   test.setTimeout(120_000); const slug = 'staff-' + browserName, name = 'เรื่องใหม่ ' + browserName, S = page.locator(`[data-slug=${slug}]`), btn = (n: string, o = S) => o.getByRole('button', { name: n, exact: true });
-  await page.goto('/admin'); await page.getByRole('button', { name: 'เพิ่มซีรีย์' }).click(); for (const [k, v] of Object.entries({ title_th: name, title_en: 'New ' + browserName, slug, synopsis_th: 'ย่อ', synopsis_en: 'Short' })) await page.locator(`dialog [name=${k}]`).fill(v);
+  await page.goto('/admin'); await page.getByRole('button', { name: 'เพิ่มซีรีย์' }).click(); for (const [k, v] of Object.entries({ title_th: name, title_en: 'New ' + browserName, slug, synopsis_th: 'ย่อ', synopsis_en: 'Short', free_eps: '9' })) await page.locator(`dialog [name=${k}]`).fill(v);
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click(); await expect(S).toBeVisible(); await btn('เผยแพร่เรื่อง').click(); await expect(page.getByText('ใส่ภาพปกก่อนเผยแพร่')).toBeVisible();
   await btn('เพิ่มตอน').click(); await btn('ลบตอน').click(); await page.locator('dialog').getByRole('button', { name: 'ลบ', exact: true }).click(); await expect(S.locator('[data-ep]')).toHaveCount(0); await expect(btn('ลบเรื่อง')).toBeVisible();
   await btn('ภาพปก').click(); await page.locator('dialog [type=file]').setInputFiles('seed/media/cover-watch.jpg'); await page.getByRole('button', { name: 'บันทึก', exact: true }).click(); await expect(S.locator('img')).toBeVisible();

@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { masterFor } from './public';
+import { tidy } from './pay';
 // ตรวจฐานข้อมูล ที่เก็บไฟล์ และตอนล่าสุดที่เผยแพร่ว่าไฟล์เล่นได้จริง
 export async function health(env: Env): Promise<{ ok: boolean; problems: string[] }> {
   const problems: string[] = [];
@@ -18,6 +19,7 @@ export async function health(env: Env): Promise<{ ok: boolean; problems: string[
 }
 export async function scheduled(env: Env) {
   const h = await health(env);
+  await tidy(env).catch(e => console.error('tidy', String(e)));
   await env.DB.prepare('DELETE FROM error_window WHERE bucket<?').bind(Math.floor(Date.now() / 300_000) - 300).run().catch(() => {});
   if (h.ok) return;
   console.error('ALERT', h.problems.join(' | '));

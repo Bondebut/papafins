@@ -4,6 +4,7 @@ import { type Key, bi, t } from './i18n';
 import { get, set } from './store';
 import { type Cue, HlsPlayer, loadCues, loadHls } from './hls-player';
 import { back, go, isSaved, langName, toast, toggleSave } from './app';
+import { checkMe, me, setNext, shut } from './me';
 import type { Ep, Series } from './types';
 
 // วิดีโอตัวเดียวใช้ซ้ำทุกตอน เพราะมือถืออนุญาตเสียงเฉพาะตัวที่ผู้ชมเคยแตะ
@@ -55,13 +56,19 @@ export function openPlayer(root: HTMLElement, s: Series, first: Ep, title: (x: s
     const p = get('progress', {})[s.slug]; start ??= p?.ep === e.n && p.t < e.dur - 2 ? p.t : 0;
     const name = t('ep', { n: e.n }); sub.textContent = `${name} ${bi(e.title)}`; title(`${bi(s.title)} ${name}`);
     poster.hidden = false; poster.src = e.base + '/poster.jpg'; const a = at(-1), b = at(1); above.src = a ? a.base + '/poster.jpg' : ''; below.src = b ? b.base + '/poster.jpg' : ''; above.hidden = !a; below.hidden = !b; next.hidden = !b; epNo.textContent = t('epOf', { n: s.list.indexOf(e) + 1, m: s.list.length }); drawPanel();
-    seek.value = '0'; stage.classList.add('wait'); void core.load(e.base + '/master.m3u8', lang, start).catch(fatal);
+    seek.value = '0'; if (shut(e)) return wall(); stage.classList.add('wait'); void core.load(e.base + '/master.m3u8', lang, start).catch(fatal);
     if (lang !== wish) toast(t('noAudio', { w: langName(wish), o: langName(lang) }));
     void subs(); auto ? play() : ui(); tick(); wake();
   }
   function step(d: number) { const e = at(d); if (!e) return; keep(); go2(e) }
   function go2(e: Ep) { retried = 0; history.replaceState(history.state, '', `/w/${s.slug}/${e.n}`); open(e) }
-  function fatal() {
+  function wall() {
+    core.destroy(); failed = true; want = false; video.pause(); ui(); stage.classList.remove('wait', 'idle'); tick(); const at = `/w/${s.slug}/${ep.n}`; setNext(at);
+    say(t('wall', { x: t('ep', { n: ep.n }) }), t('wallTip'), ['join', () => go('/join')], ...(me.in ? [] : [['login', () => go('/me?login=1')] as [Key, () => void]]), ['toList', () => go('/s/' + s.slug)]);
+  }
+  // สมาชิกหมดอายุหรือออกจากระบบระหว่างดู เซิร์ฟเวอร์จะไม่ส่งไฟล์ต่อ จึงถามสถานะก่อนบอกว่าเล่นไม่ได้
+  function fatal() { const my = ep; if (!my.lock) return broken(); void checkMe().catch(() => {}).then(() => { if (ac.signal.aborted || ep !== my) return; shut(my) ? wall() : broken() }) }
+  function broken() {
     if (retried++ < 1) return open(ep, video.currentTime || undefined);
     failed = true; want = false; video.pause(); ui(); stage.classList.remove('wait', 'idle'); event('error', ep, lang);
     say(t('loadFail'), t('loadTip'), ['retry', () => { retried = 0; open(ep); play() }], ['toList', () => go('/s/' + s.slug)], ['report', report]);

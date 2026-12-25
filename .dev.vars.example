@@ -1,1 +1,4 @@
 DEV_ADMIN_EMAIL=dev@localhost
+# ไม่ใส่สองค่านี้ หน้าสมัครสมาชิกในเครื่องจะเป็นโหมดจำลอง ไม่มีการเก็บเงินจริง
+# STRIPE_SECRET_KEY=
+# STRIPE_WEBHOOK_SECRET=

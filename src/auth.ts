@@ -13,9 +13,9 @@ async function key(domain: string, kid: string) {
   }
   return find();
 }
+export const isDev = (env: Env, url: URL) => !!env.DEV_ADMIN_EMAIL && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
 export async function requireStaff(req: Request, env: Env): Promise<string> {
-  const host = new URL(req.url).hostname;
-  if (env.DEV_ADMIN_EMAIL && (host === 'localhost' || host === '127.0.0.1')) return env.DEV_ADMIN_EMAIL;
+  if (isDev(env, new URL(req.url))) return env.DEV_ADMIN_EMAIL!;
   const deny = () => new HttpError(403, 'เฉพาะทีมงานที่ได้รับอนุญาต');
   const token = req.headers.get('cf-access-jwt-assertion');
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD || !token) throw deny();
