@@ -62,7 +62,7 @@ export async function joinPage(cover: string | undefined, show: (...k: Kids) => 
   const opts = (label: string, items: { id: string; label: string; note?: string }[], cur: () => string, f: (id: string) => void, cls = 'opts') => h('div', { class: cls }, h('h2', null, label), choice(label, items, cur, x => { f(x); paint() }));
   paint(); show(poster(cover, h('h1', null, t('join')), h('p', { class: 'hook' }, t('joinTip')), P.pay === 'test' && h('p', { class: 'warn' }, t('testNote')),
     opts(t('pickPlan'), P.plans.map(p => ({ id: String(p.id), label: p[ui], note: money(p.price) + (p.months > 1 ? `${ui === 'th' ? '' : ','} ${t('perMonth', { p: money(Math.round(p.price / p.months)) })}` : '') })), () => String(plan), x => { plan = +x }, 'opts plans'),
-    P.pay === 'off' ? h('p', { class: 'warn' }, t('e_closed')) : [opts(t('pickPay'), [{ id: 'promptpay', label: t('scan'), note: t('scanTip') }, { id: 'card', label: t('cardLong'), note: t('cardTip') }], () => method, x => { method = x }), h('div', { class: 'acts' }, pay), sum, P.pay === 'stripe' && h('p', { class: 'soft' }, t('byStripe'))]));
+    P.pay === 'off' ? h('p', { class: 'warn' }, t('e_closed')) : [opts(t('pickPay'), [{ id: 'promptpay', label: t('scan'), note: t('scanTip') }, { id: 'card', label: t('cardLong'), note: t('cardTip') }], () => method, x => { method = x }), sum, h('div', { class: 'acts' }, pay), P.pay === 'stripe' && h('p', { class: 'soft' }, t('byStripe'))]));
 }
 export function payPage(cover: string | undefined, show: (...k: Kids) => void) {
   const ref = new URLSearchParams(location.search).get('ref');
