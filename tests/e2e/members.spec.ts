@@ -17,6 +17,8 @@ test('M1 ตอนแรกดูฟรีโดยไม่ต้องมี�
   const asked: string[] = []; page.on('request', r => { if (/\/media\/.*(m3u8|mp4|m4s|vtt)$/.test(r.url())) asked.push(r.url()) }); await page.locator('.tiles a').first().click(); await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
   await page.locator('[type=range]').evaluate((e: HTMLInputElement) => { e.value = '22.5'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')) });
   await expect(page.getByRole('heading', { name: 'ตอนที่ 2 สำหรับสมาชิก' })).toBeVisible({ timeout: 10_000 }); const { base } = (await gate(page))[1]; expect(asked.filter(u => u.includes(base + '/'))).toEqual([]); expect(await page.evaluate(() => document.querySelector('video')!.paused)).toBe(true);
+  // จอคอมเห็นรายการตอนข้างวิดีโอ ตอนที่ล็อกยังเล่นไม่ได้ จึงต้องไม่ขึ้นป้ายกำลังเล่น
+  if (await page.locator('.panel').isVisible()) { const now = page.locator('.panel [aria-current]'); await expect(now).toContainText('ตอนที่ 2'); await expect(now).not.toContainText('กำลังเล่น') }
   await btn(page, 'ดูรายการตอน').click(); await expect(page.locator('.series h1')).toHaveText('หลังประตู'); await page.goto('/s/tone'); await expect(page.locator('.lock')).toHaveCount(0);
 });
 test('M2 สมัครจากตอนที่ล็อก จ่าย PromptPay แล้วกลับไปดูตอนนั้น', async ({ page }) => {
